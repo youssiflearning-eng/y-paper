@@ -3,8 +3,8 @@ export const site = {
   name: "Y-Paper",
   logoMark: "Y-Paper",
   tagline: "Cambridge IGCSE, organised.",
-  title: "Y-Paper — Cambridge IGCSE papers and revision",
-  description: "Find Cambridge IGCSE study materials, organise revision by subject and save your progress privately.",
+  title: "Y-Paper — Cambridge IGCSE revision, made clearer",
+  description: "A focused Cambridge International IGCSE revision space for organising subjects, planning study and tracking progress.",
   copyright: "© 2026 Y-Paper",
 } as const;
 
@@ -36,22 +36,30 @@ export const auth = {
 } as const;
 
 export const home = {
-  eyebrow: "Cambridge IGCSE revision",
-  titleLead: "Find your next",
-  titleMark: "question.",
-  intro: "A clear way into Cambridge IGCSE papers, topic questions and revision resources. Sign in, choose your subjects, and keep your work together.",
-  trustLine: "Your selected subjects and progress stay private to your account.",
-  artLabel: "Y-Paper resource finder illustration",
-  artNote: "A useful route through your syllabus.",
-  artSteps: [
-    { number: "01", title: "Cambridge", detail: "One exam board, clearly organised" },
-    { number: "02", title: "Your subjects", detail: "Start with what you actually take" },
-    { number: "03", title: "Your materials", detail: "Papers, questions and notes" },
+  eyebrow: "A calmer way to revise",
+  boardTag: "Cambridge International · IGCSE",
+  titleLead: "Cambridge IGCSE,",
+  titleMark: "made clearer.",
+  intro: "One focused place to organise your subjects, plan revision and keep track of the work you have done. Made for Cambridge IGCSE students, without the noise.",
+  signInNote: "Use your Google account to begin",
+  trustLine: "Your plan and progress stay private to your account.",
+  artLabel: "Illustrative Cambridge IGCSE Physics electricity worked example",
+  exampleTag: "WORKED EXAMPLE",
+  exampleCourse: "CAMBRIDGE IGCSE PHYSICS · 0625",
+  exampleTopic: "Electricity",
+  exampleQuestion: "A 6.0 V cell is connected to a 3.0 Ω resistor. Calculate the current in the resistor.",
+  circuitLabel: "SERIES CIRCUIT",
+  solutionLabel: "A clear two-step solution",
+  exampleDisclaimer: "Illustrative example · not an official Cambridge question",
+  handNote: "show your working",
+  methodEyebrow: "Built around your syllabus",
+  methodHeading: "Small, clear steps. Your own pace.",
+  methodSteps: [
+    { title: "Cambridge only", detail: "A focused experience for Cambridge International IGCSE." },
+    { title: "Your subjects", detail: "Set up the courses and exam plan that matter to you." },
+    { title: "Your progress", detail: "Keep revision notes and progress connected to your account." },
   ],
-  artCaption: "A focused starting point",
-  handNote: "mark what matters",
-  bottomNote: "Cambridge International only",
-  rightsNote: "The library grows from verified, permitted sources.",
+  footerNote: "A focused place to organise IGCSE revision.",
 } as const;
 
 export const onboarding = {

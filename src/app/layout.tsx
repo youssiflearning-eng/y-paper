@@ -19,7 +19,7 @@ export const viewport: Viewport = {
 
 const noJsStyles = [
   ".scroll-reveal{opacity:1;transform:none}",
-  ".landing-title .sweep::before{transform:scaleX(1);animation:none}",
+  ".answer-sweep::before{transform:scaleX(1) rotate(-1deg);animation:none}",
 ].join("");
 
 export default function RootLayout({
