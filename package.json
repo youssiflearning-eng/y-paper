@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test": "node --test scripts/*.test.mjs",
+    "content:validate": "node scripts/validate-content.mjs content/manifest.sample.json"
   },
   "dependencies": {
     "@fontsource-variable/caveat": "^5.3.1",

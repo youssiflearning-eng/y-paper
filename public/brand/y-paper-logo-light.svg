@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 178 42" fill="none">
+  <path d="M7 5h25v31H7z" stroke="#FEF0F0" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="m12 21 6 6 10-13" stroke="#FEF0F0" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M12 11h8" stroke="#FEF0F0" stroke-width="1.4" stroke-linecap="round" opacity=".7"/>
+  <text x="41" y="30" fill="#FEF0F0" font-family="Arial,sans-serif" font-weight="700" font-size="25" letter-spacing="-1.1">Y-Paper</text>
+</svg>

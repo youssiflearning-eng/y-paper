@@ -20,10 +20,15 @@ import { db } from "./firebase";
  * firestore.rules enforces that only that signed-in UID can access them.
  */
 export type StudentPreferences = {
-  board: string;
+  board: "cambridge";
+  level: "igcse";
   subjects: string[];
+  tiers: Record<string, "Core" | "Extended" | "Not applicable">;
+  examSession: "feb-march" | "may-june" | "oct-nov";
+  examYear: number;
   examDates: Record<string, string>;
   targetGrades: Record<string, string>;
+  remindersEnabled: boolean;
   setupComplete: true;
 };
 
@@ -93,8 +98,22 @@ export async function ensureUserDoc(
 
 export async function getStudentPreferences(uid: string): Promise<StudentPreferences | null> {
   const snapshot = await getDoc(doc(requireDb(), "users", uid));
-  const preferences = snapshot.data()?.preferences as StudentPreferences | undefined;
-  return preferences?.setupComplete ? preferences : null;
+  const saved = snapshot.data()?.preferences as Partial<StudentPreferences> | undefined;
+  if (!saved?.setupComplete || !saved.subjects?.length) return null;
+  const session = saved.examSession;
+  const validSession = session === "feb-march" || session === "may-june" || session === "oct-nov" ? session : "may-june";
+  return {
+    board: "cambridge",
+    level: "igcse",
+    subjects: saved.subjects,
+    tiers: saved.tiers ?? {},
+    examSession: validSession,
+    examYear: saved.examYear ?? new Date().getFullYear(),
+    examDates: saved.examDates ?? {},
+    targetGrades: saved.targetGrades ?? {},
+    remindersEnabled: saved.remindersEnabled ?? false,
+    setupComplete: true,
+  };
 }
 
 export async function saveStudentPreferences(uid: string, preferences: StudentPreferences): Promise<void> {

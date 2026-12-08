@@ -1,145 +1,68 @@
 import Link from "next/link";
-import { home, header, site } from "@/content";
-import { Logo } from "@/components/ui/Logo";
 import { SignInButton } from "@/components/auth/SignInButton";
+import { Logo } from "@/components/ui/Logo";
 import { Reveal } from "@/components/ui/Reveal";
+import { footer, home, site } from "@/content";
 
+/** Public homepage: one clear action, sign in with Google. */
 export function HomeContent() {
   return (
-    <>
-      <header className="sticky top-0 z-40 border-b border-blush-border bg-white/95 backdrop-blur-sm">
-        <div className="wrap flex min-h-16 items-center justify-between gap-4">
-          <Link href="/" aria-label={`${site.name} home`} className="rounded-md"><Logo /></Link>
-          <nav aria-label="Main navigation" className="hidden md:block">
-            <ul className="flex items-center gap-7 text-sm font-medium text-burgundy/70">
-              {header.nav.map((item) => <li key={item.href}><a className="transition-colors hover:text-burgundy" href={item.href}>{item.label}</a></li>)}
-            </ul>
-          </nav>
-          <div className="flex items-center gap-2">
-            <SignInButton />
-            <Link href={header.appLink.href} className="btn btn-secondary btn-sm hidden sm:inline-flex">{header.appLink.label}<ArrowIcon /></Link>
-          </div>
-        </div>
+    <main className="landing-shell">
+      <header className="landing-header">
+        <Link href="/" aria-label={`${site.name} home`} className="rounded-md"><Logo className="w-28" /></Link>
+        <span className="landing-header__label">{home.bottomNote}</span>
       </header>
 
-      <main>
-        <section className="wrap grid min-h-[640px] items-center gap-12 py-16 lg:grid-cols-[1.06fr_.94fr] lg:py-24">
-          <Reveal className="max-w-2xl">
-            <p className="eyebrow">{home.eyebrow}</p>
-            <h1 className="mt-7 text-[clamp(3.5rem,8vw,6.7rem)] font-semibold leading-[.94] tracking-[-.065em] text-burgundy">
-              {home.titleLead}<br /><span className="relative inline-block">{home.titleMark}<span className="absolute -bottom-1 left-0 h-3 w-full rounded-full bg-highlight" aria-hidden="true" /></span>
-            </h1>
-            <p className="mt-7 max-w-xl text-lg leading-8 text-burgundy/70">{home.intro}</p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link href={header.appLink.href} className="btn btn-primary">{home.primaryCta}<ArrowIcon /></Link>
-              <a href="#approach" className="btn btn-secondary">{home.secondaryCta}</a>
-            </div>
-            <p className="mt-5 flex items-center gap-2 text-sm text-burgundy/70"><CheckIcon />{home.trustLine}</p>
-          </Reveal>
+      <section className="landing-hero" aria-labelledby="landing-title">
+        <Reveal className="landing-copy">
+          <p className="eyebrow">{home.eyebrow}</p>
+          <h1 id="landing-title" className="landing-title">{home.titleLead}<br /><span className="sweep">{home.titleMark}</span></h1>
+          <p className="landing-intro">{home.intro}</p>
+          <div className="mt-8"><SignInButton /></div>
+          <p className="landing-trust">{home.trustLine}</p>
+        </Reveal>
 
-          <Reveal delay={120} className="relative mx-auto w-full max-w-[34rem]">
-            <div className="absolute -top-6 right-2 h-24 w-24 rounded-full border border-blush-border" aria-hidden="true" />
-            <div className="relative overflow-hidden rounded-[28px] border border-blush-border bg-blush p-5 sm:p-7">
-              <div className="flex items-center justify-between gap-4 border-b border-blush-border pb-4">
-                <span className="text-xs font-semibold tracking-[.12em] text-burgundy/70">{home.artIndex}</span>
-                <span className="font-hand text-xl text-burgundy">Y-Paper</span>
-              </div>
-              <h2 className="mt-6 max-w-sm text-3xl font-semibold leading-tight tracking-[-.04em]">{home.artTitle}</h2>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-burgundy/70">{home.artNote}</p>
-              <ol className="mt-8 space-y-3">
-                {home.artSteps.map((step) => <li key={step.number} className="flex items-center gap-4 rounded-2xl border border-blush-border bg-white p-4">
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-burgundy text-xs font-semibold text-white">{step.number}</span>
-                  <span className="min-w-0 flex-1"><span className="block font-semibold">{step.title}</span><span className="mt-0.5 block text-sm text-burgundy/70">{step.detail}</span></span>
-                  <span aria-hidden="true" className="text-xl text-burgundy/50">↗</span>
-                </li>)}
-              </ol>
-              <div className="mt-6 flex items-center justify-between border-t border-blush-border pt-4 text-xs text-burgundy/70"><span>{site.tagline}</span><span aria-hidden="true">01 — 03</span></div>
-            </div>
-            <span className="absolute -bottom-5 -left-3 rotate-[-5deg] rounded-md bg-white px-3 py-1 font-hand text-2xl text-burgundy">one step at a time</span>
-          </Reveal>
-        </section>
-
-        <Reveal><section id="approach" className="border-y border-blush-border bg-blush py-20 sm:py-24">
-          <div className="wrap">
-            <div className="max-w-2xl">
-              <p className="eyebrow">{home.approachEyebrow}</p>
-              <h2 className="section-title mt-4">{home.approachTitle}</h2>
-              <p className="mt-4 max-w-xl leading-7 text-burgundy/70">{home.approachIntro}</p>
-            </div>
-            <div className="mt-10 grid gap-4 md:grid-cols-3">
-              {home.features.map((feature) => <article key={feature.number} className="group rounded-2xl border border-blush-border bg-white p-6 transition-colors hover:bg-white/70 sm:p-7">
-                <span className="font-hand text-3xl text-burgundy/70">{feature.number}</span>
-                <h3 className="mt-5 text-xl font-semibold tracking-[-.02em]">{feature.title}</h3>
-                <p className="mt-3 text-sm leading-6 text-burgundy/70">{feature.body}</p>
-              </article>)}
+        <Reveal delay={100} className="landing-art" aria-label={home.artLabel}>
+          <div className="landing-art__topline"><span>Y-PAPER / CAMBRIDGE</span><span>IGCSE</span></div>
+          <div className="landing-art__paper">
+            <span className="font-hand text-lg">{home.artNote}</span>
+            <div className="landing-art__rule" />
+            <div className="landing-art__steps">
+              {home.artSteps.map((step) => <div key={step.number} className="landing-art__step"><span>{step.number}</span><strong>{step.title}</strong></div>)}
             </div>
           </div>
-        </section></Reveal>
-
-        <Reveal><section id="subjects" className="wrap py-20 sm:py-24">
-          <div className="flex flex-wrap items-end justify-between gap-6">
-            <div className="max-w-2xl">
-              <p className="eyebrow">{home.subjectsEyebrow}</p>
-              <h2 className="section-title mt-4">{home.subjectsTitle}</h2>
-              <p className="mt-4 leading-7 text-burgundy/70">{home.subjectsIntro}</p>
-            </div>
-            <Link href={header.appLink.href} className="link-quiet">Open all subjects <span aria-hidden="true">↗</span></Link>
+          <div className="liquid-glass" aria-hidden="true">
+            <svg viewBox="0 0 260 160" fill="none" role="presentation">
+              <defs>
+                <clipPath id="glass-shape"><path d="M35 81c2-36 27-61 69-62 24-1 34 11 52 11 20 0 31-15 52-10 37 9 50 38 45 73-5 38-31 57-68 55-28-1-42-13-66-10-30 4-51 12-70-7-14-13-15-28-14-50Z" /></clipPath>
+                <filter id="glass-warp" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.014 0.04" numOctaves="2" seed="8" result="warp" />
+                  <feDisplacementMap in="SourceGraphic" in2="warp" scale="9" xChannelSelector="R" yChannelSelector="G" />
+                </filter>
+              </defs>
+              <g clipPath="url(#glass-shape)">
+                <path d="M-7 123 226 4" stroke="#FEF0F0" strokeOpacity=".24" strokeWidth="16" filter="url(#glass-warp)" />
+                <path d="M-9 120 224 1" stroke="#fff" strokeOpacity=".88" strokeWidth="2.2" />
+                <path d="M-4 128 229 9" stroke="#5D022A" strokeOpacity=".82" strokeWidth="2.5" />
+              </g>
+              <path d="M35 81c2-36 27-61 69-62 24-1 34 11 52 11 20 0 31-15 52-10 37 9 50 38 45 73-5 38-31 57-68 55-28-1-42-13-66-10-30 4-51 12-70-7-14-13-15-28-14-50Z" stroke="#fff" strokeOpacity=".82" strokeWidth="1.2" />
+              <path d="M52 59c12-22 34-32 60-32" stroke="#fff" strokeOpacity=".62" strokeWidth="2" strokeLinecap="round" />
+              <path d="M205 127c13-6 22-18 26-32" stroke="#FEF0F0" strokeOpacity=".82" strokeWidth="2" strokeLinecap="round" />
+            </svg>
           </div>
-          <ul className="mt-9 grid gap-4 md:grid-cols-3">
-            {home.subjects.map((subject, index) => <li key={subject.id}>
-              <Link href={`/app?view=topics&subject=${subject.id}`} className="group flex min-h-48 flex-col justify-between rounded-2xl border border-blush-border bg-white p-6 transition-colors hover:bg-blush sm:p-7">
-                <span className="flex items-start justify-between"><span className="flex size-12 items-center justify-center rounded-full bg-highlight text-lg font-semibold">{subject.mark}</span><span className="text-sm text-burgundy/60">{subject.code}</span></span>
-                <span className="mt-8 flex items-end justify-between gap-4"><span className="text-xl font-semibold tracking-[-.02em]">{subject.name}</span><span className="transition-transform group-hover:translate-x-1" aria-hidden="true">→</span></span>
-              </Link>
-            </li>)}
-          </ul>
-          <p className="mt-7 text-sm text-burgundy/70">{home.boardLabel} {home.boards.map((board, index) => <span key={board}><strong className="font-medium text-burgundy">{board}</strong>{index < home.boards.length - 1 ? " · " : ""}</span>)}</p>
-        </section></Reveal>
+          <div className="landing-art__caption"><span>{home.artCaption}</span><span className="font-hand">{home.handNote}</span></div>
+        </Reveal>
+      </section>
 
-        <Reveal><section id="personalise" className="border-y border-blush-border bg-blush py-20 sm:py-24">
-          <div className="wrap grid items-center gap-10 lg:grid-cols-[1fr_.9fr]">
-            <div className="max-w-2xl">
-              <p className="eyebrow">{home.setupEyebrow}</p>
-              <h2 className="section-title mt-4">{home.setupTitle}</h2>
-              <p className="mt-4 max-w-xl leading-7 text-burgundy/70">{home.setupIntro}</p>
-              <Link href={header.appLink.href} className="btn btn-primary mt-7">{home.setupCta}<ArrowIcon /></Link>
-            </div>
-            <div className="rounded-[24px] border border-blush-border bg-white p-5 sm:p-7" aria-label="Personal study desk settings preview">
-              <div className="flex items-center justify-between border-b border-blush-border pb-4"><span className="text-xs font-semibold uppercase tracking-[.12em] text-burgundy/60">Your setup</span><span className="chip">3 subjects</span></div>
-              <ul className="mt-2 divide-y divide-blush-border">
-                {home.setupBenefits.map((benefit, index) => <li key={benefit.label} className="flex items-center gap-4 py-4"><span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-highlight font-semibold">0{index + 1}</span><span><strong className="block text-sm">{benefit.label}</strong><span className="mt-1 block text-xs leading-5 text-burgundy/65">{benefit.detail}</span></span></li>)}
-              </ul>
-              <p className="mt-2 border-t border-blush-border pt-4 text-xs text-burgundy/60">Your preferences save to your private account.</p>
-            </div>
-          </div>
-        </section></Reveal>
-
-        <Reveal><section id="sync" className="bg-burgundy py-16 text-white sm:py-20">
-          <div className="wrap grid items-center gap-8 md:grid-cols-[1fr_auto]">
-            <div className="max-w-2xl">
-              <p className="text-sm font-medium text-blush">{home.syncEyebrow}</p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-[-.04em] sm:text-4xl">{home.syncTitle}</h2>
-              <p className="mt-4 max-w-xl text-sm leading-7 text-blush/90">{home.syncBody}</p>
-            </div>
-            <Link href={header.appLink.href} className="btn btn-on-dark w-fit">{home.syncCta}<ArrowIcon /></Link>
-          </div>
-        </section></Reveal>
-      </main>
-
-      <footer className="border-t border-blush-border bg-white">
-        <div className="wrap flex flex-col gap-6 py-8 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4"><Logo className="w-16" /><span className="text-sm text-burgundy/70">{home.footerNote}</span></div>
-          <div className="flex items-center gap-5 text-sm text-burgundy/70"><Link href="/privacy" className="hover:text-burgundy">Privacy</Link><Link href="/terms" className="hover:text-burgundy">Terms</Link><span>{site.copyright}</span></div>
-        </div>
+      <section className="landing-bottom" aria-label="Y-Paper details">
+        <span>{home.bottomNote}</span>
+        <span className="landing-bottom__divider" aria-hidden="true" />
+        <span>{home.rightsNote}</span>
+      </section>
+      <footer className="landing-footer">
+        <Logo className="w-24" />
+        <nav aria-label="Legal links" className="flex items-center gap-4">{footer.links.map((item) => <Link key={item.href} href={item.href}>{item.label}</Link>)}</nav>
       </footer>
-    </>
+    </main>
   );
-}
-
-function ArrowIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4" fill="none"><path d="M4 10h11M10 4l6 6-6 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
-
-function CheckIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0" fill="none"><path d="m4 10 4 4 8-8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }

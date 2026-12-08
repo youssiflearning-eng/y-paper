@@ -1,8 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import { useState, type FormEvent } from "react";
-import { Logo } from "@/components/ui/Logo";
 import { onboarding as copy } from "@/content";
+import catalog from "@/data/cambridge-subjects.json";
 import type { StudentPreferences } from "@/lib/userData";
 
 export type { StudentPreferences } from "@/lib/userData";
@@ -11,8 +12,13 @@ export type SetupSubject = {
   id: string;
   name: string;
   code: string;
-  mark?: string;
+  category: string;
+  tiers: string[];
+  materialStatus: string;
 };
+
+const categories = catalog.categories;
+const tierValues = ["Core", "Extended", "Not applicable"] as const;
 
 export function StudySetup({
   subjects,
@@ -24,22 +30,38 @@ export function StudySetup({
 }: {
   subjects: SetupSubject[];
   initial?: StudentPreferences | null;
-    saving?: boolean;
-    saveError?: string;
-    onSave: (preferences: StudentPreferences) => void;
+  saving?: boolean;
+  saveError?: string;
+  onSave: (preferences: StudentPreferences) => void;
   onCancel?: () => void;
 }) {
   const [step, setStep] = useState(1);
-  const [board, setBoard] = useState(initial?.board ?? copy.boards[0].id);
   const [selected, setSelected] = useState<string[]>(initial?.subjects ?? []);
+  const [tiers, setTiers] = useState<Record<string, "Core" | "Extended" | "Not applicable">>(() => Object.fromEntries(
+    subjects.map((subject) => [subject.id, initial?.tiers?.[subject.id] ?? subject.tiers[0] ?? "Not applicable"]),
+  ) as Record<string, "Core" | "Extended" | "Not applicable">);
+  const [examSession, setExamSession] = useState<StudentPreferences["examSession"]>(initial?.examSession ?? "may-june");
+  const [examYear, setExamYear] = useState(initial?.examYear ?? new Date().getFullYear());
   const [examDates, setExamDates] = useState<Record<string, string>>(initial?.examDates ?? {});
   const [targetGrades, setTargetGrades] = useState<Record<string, string>>(initial?.targetGrades ?? {});
+  const [remindersEnabled, setRemindersEnabled] = useState(initial?.remindersEnabled ?? false);
   const [error, setError] = useState("");
   const selectedSubjects = subjects.filter((subject) => selected.includes(subject.id));
 
   function toggleSubject(id: string) {
     setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+    const subject = subjects.find((item) => item.id === id);
+    if (subject) setTiers((current) => ({ ...current, [id]: current[id] ?? subject.tiers[0] ?? "Not applicable" }));
     setError("");
+  }
+
+  function advance() {
+    if (step === 1 && !selected.length) {
+      setError(copy.emptySelection);
+      return;
+    }
+    setError("");
+    setStep((current) => Math.min(3, current + 1));
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -49,7 +71,22 @@ export function StudySetup({
       setError(copy.emptySelection);
       return;
     }
-    onSave({ board, subjects: selected, examDates, targetGrades, setupComplete: true });
+    const selectedTiers = Object.fromEntries(selectedSubjects.map((subject) => [
+      subject.id,
+      (subject.tiers.length ? tiers[subject.id] : "Not applicable") as StudentPreferences["tiers"][string],
+    ]));
+    onSave({
+      board: "cambridge",
+      level: "igcse",
+      subjects: selected,
+      tiers: selectedTiers,
+      examSession,
+      examYear,
+      examDates,
+      targetGrades,
+      remindersEnabled,
+      setupComplete: true,
+    });
   }
 
   return (
@@ -58,55 +95,79 @@ export function StudySetup({
       <div className="setup-orbit setup-orbit--two" aria-hidden="true" />
       <section className="setup-card" aria-labelledby="setup-title">
         <header className="setup-brand-row">
-          <Logo className="w-[5.5rem]" />
+          <Image src="/brand/y-paper-logo.svg" width={142} height={34} alt="Y-Paper" priority />
           {onCancel ? <button type="button" className="setup-cancel" onClick={onCancel}>{copy.cancel}</button> : <span className="setup-private">{copy.privateLabel}</span>}
         </header>
-        <div className="setup-progress" aria-label={`Step ${step} of 2`}>
-          <span className={step >= 1 ? "setup-progress__active" : ""} />
-          <span className={step >= 2 ? "setup-progress__active" : ""} />
+        <div className="setup-progress" aria-label={`${copy.stepLabel} ${step} of 3`}>
+          {[1, 2, 3].map((number) => <span key={number} className={step >= number ? "setup-progress__active" : ""} />)}
         </div>
         <form onSubmit={submit}>
           {saveError ? <p role="alert" className="mb-5 rounded-xl border border-blush-border bg-blush p-3 text-sm leading-6">{saveError}</p> : null}
           {step === 1 ? <>
-            <p className="eyebrow">{copy.eyebrow}</p>
+            <p className="eyebrow">{copy.eyebrow} · {copy.stepLabel} 1</p>
             <h1 id="setup-title" className="setup-title">{copy.firstTitle}</h1>
             <p className="setup-lede">{copy.firstIntro}</p>
-            <label className="setup-label" htmlFor="exam-board">{copy.boardLabel}</label>
-            <select id="exam-board" className="field mt-2" value={board} onChange={(event) => setBoard(event.target.value)}>
-              {copy.boards.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
-            <p className="setup-note">{copy.boardNote}</p>
+            <div className="setup-board-level mt-5"><span><small>Board</small><strong>{copy.boardLabel}</strong></span><span><small>Level</small><strong>{copy.levelLabel}</strong></span></div>
             <fieldset className="mt-6">
-              <legend className="setup-label">{copy.subjectsLabel} <span className="setup-muted">{copy.selectHint}</span></legend>
-              <div className="setup-subject-grid mt-3">
-                {subjects.map((subject) => {
-                  const checked = selected.includes(subject.id);
-                  return <button key={subject.id} type="button" aria-pressed={checked} onClick={() => toggleSubject(subject.id)} className={`setup-subject${checked ? " setup-subject--selected" : ""}`}>
-                    <span className="setup-subject__mark">{checked ? "✓" : subject.mark ?? subject.name.charAt(0)}</span>
-                    <span><strong>{subject.name}</strong><small>{subject.code} · IGCSE</small></span>
-                  </button>;
+              <legend className="setup-label">{copy.subjectSelectHint}</legend>
+              <div className="setup-categories mt-3">
+                {categories.map((category) => {
+                  const options = subjects.filter((subject) => subject.category === category.id);
+                  if (!options.length) return null;
+                  return <section key={category.id} className="setup-category" aria-labelledby={`category-${category.id}`}>
+                    <h2 id={`category-${category.id}`} className="setup-category__title">{category.label}</h2>
+                    <div className="setup-subject-grid">
+                      {options.map((subject) => {
+                        const checked = selected.includes(subject.id);
+                        return <button key={subject.id} type="button" aria-pressed={checked} onClick={() => toggleSubject(subject.id)} className={`setup-subject${checked ? " setup-subject--selected" : ""}`}>
+                          <span className="setup-subject__mark">{checked ? "✓" : subject.code.slice(-2)}</span>
+                          <span><strong>{subject.name}</strong><small>{subject.code}{subject.materialStatus === "sample" ? " · sample materials" : " · catalogue"}</small></span>
+                        </button>;
+                      })}
+                    </div>
+                  </section>;
                 })}
               </div>
             </fieldset>
             {error ? <p role="alert" className="mt-3 text-sm font-medium">{error}</p> : null}
-            <button type="button" className="btn btn-primary mt-7 w-full" onClick={() => selected.length ? (setStep(2), setError("")) : setError(copy.emptySelection)}>{copy.next} <span aria-hidden="true">→</span></button>
-          </> : <>
-            <p className="eyebrow">{copy.secondEyebrow}</p>
+            <button type="button" className="btn btn-primary mt-7 w-full" onClick={advance}>{copy.nextToTiers}<span aria-hidden="true">→</span></button>
+          </> : null}
+
+          {step === 2 ? <>
+            <p className="eyebrow">{copy.secondEyebrow} · {copy.stepLabel} 2</p>
             <h1 id="setup-title" className="setup-title">{copy.secondTitle}</h1>
             <p className="setup-lede">{copy.secondIntro}</p>
-            <div className="setup-subject-goals">
+            <div className="setup-subject-goals mt-6">
+              {selectedSubjects.map((subject) => <article key={subject.id} className="setup-tier-row">
+                <div><strong>{subject.name}</strong><small>{subject.code}</small></div>
+                <label className="setup-field-label">Tier<select className="field mt-1" disabled={!subject.tiers.length} value={subject.tiers.length ? tiers[subject.id] : "Not applicable"} onChange={(event) => setTiers((current) => ({ ...current, [subject.id]: event.target.value as typeof tierValues[number] }))}>
+                  {(subject.tiers.length ? subject.tiers : ["Not applicable"]).map((tier) => <option key={tier}>{tier}</option>)}
+                </select></label>
+              </article>)}
+            </div>
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row"><button type="button" className="btn btn-secondary sm:flex-1" onClick={() => setStep(1)}>{copy.back}</button><button type="button" className="btn btn-primary sm:flex-[1.5]" onClick={advance}>{copy.nextToPlan}<span aria-hidden="true">→</span></button></div>
+          </> : null}
+
+          {step === 3 ? <>
+            <p className="eyebrow">{copy.thirdEyebrow} · {copy.stepLabel} 3</p>
+            <h1 id="setup-title" className="setup-title">{copy.thirdTitle}</h1>
+            <p className="setup-lede">{copy.thirdIntro}</p>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <label className="setup-field-label">{copy.sessionLabel}<select className="field mt-1" value={examSession} onChange={(event) => setExamSession(event.target.value as StudentPreferences["examSession"])}>{copy.sessions.map((session) => <option key={session.id} value={session.id}>{session.label}</option>)}</select></label>
+              <label className="setup-field-label">{copy.yearLabel}<select className="field mt-1" value={examYear} onChange={(event) => setExamYear(Number(event.target.value))}>{copy.years.map((year) => <option key={year}>{year}</option>)}</select></label>
+            </div>
+            <div className="setup-subject-goals mt-5">
               {selectedSubjects.map((subject) => <article key={subject.id} className="setup-goal-row">
-                <div className="setup-goal-title"><span className="setup-subject__mark">{subject.mark ?? subject.name.charAt(0)}</span><span><strong>{subject.name}</strong><small>{subject.code}</small></span></div>
+                <div className="setup-goal-title"><span className="setup-subject__mark">{subject.code.slice(-2)}</span><span><strong>{subject.name}</strong><small>{subject.code} · {tiers[subject.id]}</small></span></div>
                 <label className="setup-field-label">{copy.examDate}<input className="field mt-1" type="date" value={examDates[subject.id] ?? ""} onChange={(event) => setExamDates((current) => ({ ...current, [subject.id]: event.target.value }))} /></label>
                 <label className="setup-field-label">{copy.targetGrade}<select className="field mt-1" value={targetGrades[subject.id] ?? ""} onChange={(event) => setTargetGrades((current) => ({ ...current, [subject.id]: event.target.value }))}>{copy.grades.map((grade) => <option key={grade || "skip"} value={grade}>{grade ? `Grade ${grade}` : copy.gradeNone}</option>)}</select></label>
               </article>)}
             </div>
+            <label className="setup-reminder mt-5"><input type="checkbox" checked={remindersEnabled} onChange={(event) => setRemindersEnabled(event.target.checked)} /><span><strong>{copy.reminders}</strong><small>{copy.reminderNote}</small></span></label>
             <p className="setup-note">{copy.currentDataNote}</p>
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row">
-              <button type="button" className="btn btn-secondary sm:flex-1" onClick={() => setStep(1)}>{copy.back}</button>
-              <button type="submit" className="btn btn-primary sm:flex-[1.5]" disabled={saving}>{saving ? copy.saving : copy.submit}<span aria-hidden="true">→</span></button>
-            </div>
-          </>}
+            {error ? <p role="alert" className="mt-3 text-sm font-medium">{error}</p> : null}
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row"><button type="button" className="btn btn-secondary sm:flex-1" onClick={() => setStep(2)}>{copy.back}</button><button type="submit" className="btn btn-primary sm:flex-[1.5]" disabled={saving}>{saving ? copy.saving : copy.submit}<span aria-hidden="true">→</span></button></div>
+          </> : null}
         </form>
       </section>
     </main>

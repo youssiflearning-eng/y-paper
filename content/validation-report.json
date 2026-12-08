@@ -1,0 +1,20 @@
+{
+  "manifest": "content/manifest.sample.json",
+  "valid": true,
+  "totalRows": 2,
+  "readyRecords": 0,
+  "placeholders": 2,
+  "errors": [],
+  "warnings": [
+    {
+      "row": 1,
+      "field": "placeholder",
+      "message": "Metadata only; no paper or mark scheme will be published."
+    },
+    {
+      "row": 2,
+      "field": "placeholder",
+      "message": "Metadata only; no paper or mark scheme will be published."
+    }
+  ]
+}

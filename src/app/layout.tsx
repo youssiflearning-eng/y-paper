@@ -5,6 +5,7 @@ import "./globals.css";
 import { site } from "@/content";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://y-paper.vercel.app"),
   title: {
     default: site.title,
     template: `%s · ${site.name}`,
@@ -17,10 +18,8 @@ export const viewport: Viewport = {
 };
 
 const noJsStyles = [
-  ".sweep{background-size:100% 100%}",
-  ".pen path{stroke-dashoffset:0}",
-  ".grinder__sheet{transform:translateY(var(--feed-rest))}",
-  ".grinder__strip{opacity:1;transform:none}",
+  ".scroll-reveal{opacity:1;transform:none}",
+  ".landing-title .sweep::before{transform:scaleX(1);animation:none}",
 ].join("");
 
 export default function RootLayout({

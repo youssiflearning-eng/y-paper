@@ -1,0 +1,57 @@
+{
+  "board": "cambridge",
+  "level": "igcse",
+  "notice": "Subject options are a discovery catalogue. Only subjects with verified imported records have papers or topic materials.",
+  "categories": [
+    { "id": "mathematics", "label": "Maths" },
+    { "id": "sciences", "label": "Sciences" },
+    { "id": "languages", "label": "Languages" },
+    { "id": "humanities", "label": "Humanities" },
+    { "id": "business-computing", "label": "Business and computing" },
+    { "id": "creative-practical", "label": "Creative and practical" }
+  ],
+  "subjects": [
+    { "id": "mathematics", "name": "Mathematics", "code": "0580", "category": "mathematics", "tiers": ["Core", "Extended"], "materialStatus": "sample" },
+    { "id": "additional-mathematics", "name": "Additional Mathematics", "code": "0606", "category": "mathematics", "tiers": [], "materialStatus": "catalogue" },
+
+    { "id": "biology", "name": "Biology", "code": "0610", "category": "sciences", "tiers": ["Core", "Extended"], "materialStatus": "sample" },
+    { "id": "chemistry", "name": "Chemistry", "code": "0620", "category": "sciences", "tiers": ["Core", "Extended"], "materialStatus": "catalogue" },
+    { "id": "physics", "name": "Physics", "code": "0625", "category": "sciences", "tiers": ["Core", "Extended"], "materialStatus": "sample" },
+    { "id": "combined-science", "name": "Combined Science", "code": "0653", "category": "sciences", "tiers": ["Core", "Extended"], "materialStatus": "catalogue" },
+    { "id": "coordinated-sciences", "name": "Co-ordinated Sciences (Double Award)", "code": "0654", "category": "sciences", "tiers": ["Core", "Extended"], "materialStatus": "catalogue" },
+    { "id": "environmental-management", "name": "Environmental Management", "code": "0680", "category": "sciences", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "agriculture", "name": "Agriculture", "code": "0600", "category": "sciences", "tiers": [], "materialStatus": "catalogue" },
+
+    { "id": "english-first-language", "name": "English - First Language", "code": "0500", "category": "languages", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "english-second-language", "name": "English as a Second Language", "code": "0510", "category": "languages", "tiers": ["Core", "Extended"], "materialStatus": "catalogue" },
+    { "id": "english-literature", "name": "Literature in English", "code": "0475", "category": "languages", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "arabic", "name": "Arabic", "code": "0544", "category": "languages", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "french", "name": "French", "code": "0520", "category": "languages", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "german", "name": "German", "code": "0525", "category": "languages", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "spanish", "name": "Spanish", "code": "0530", "category": "languages", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "chinese", "name": "Chinese - Foreign Language", "code": "0547", "category": "languages", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "urdu", "name": "Urdu as a Second Language", "code": "0539", "category": "languages", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "hindi", "name": "Hindi as a Second Language", "code": "0549", "category": "languages", "tiers": [], "materialStatus": "catalogue" },
+
+    { "id": "geography", "name": "Geography", "code": "0460", "category": "humanities", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "history", "name": "History", "code": "0470", "category": "humanities", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "global-perspectives", "name": "Global Perspectives", "code": "0457", "category": "humanities", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "islamiyat", "name": "Islamiyat", "code": "0493", "category": "humanities", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "religious-studies", "name": "Religious Studies", "code": "0490", "category": "humanities", "tiers": [], "materialStatus": "catalogue" },
+
+    { "id": "accounting", "name": "Accounting", "code": "0452", "category": "business-computing", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "business-studies", "name": "Business Studies", "code": "0450", "category": "business-computing", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "economics", "name": "Economics", "code": "0455", "category": "business-computing", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "enterprise", "name": "Enterprise", "code": "0454", "category": "business-computing", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "computer-science", "name": "Computer Science", "code": "0478", "category": "business-computing", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "information-communication-technology", "name": "Information and Communication Technology", "code": "0417", "category": "business-computing", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "design-technology", "name": "Design and Technology", "code": "0445", "category": "business-computing", "tiers": [], "materialStatus": "catalogue" },
+
+    { "id": "art-design", "name": "Art and Design", "code": "0400", "category": "creative-practical", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "drama", "name": "Drama", "code": "0411", "category": "creative-practical", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "music", "name": "Music", "code": "0410", "category": "creative-practical", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "physical-education", "name": "Physical Education", "code": "0413", "category": "creative-practical", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "food-nutrition", "name": "Food and Nutrition", "code": "0648", "category": "creative-practical", "tiers": [], "materialStatus": "catalogue" },
+    { "id": "travel-tourism", "name": "Travel and Tourism", "code": "0471", "category": "creative-practical", "tiers": [], "materialStatus": "catalogue" }
+  ]
+}
