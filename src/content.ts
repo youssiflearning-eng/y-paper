@@ -21,6 +21,7 @@ export const header = {
     { label: "FAQ", href: "#faq" },
   ],
   previewLink: { label: "Open preview", href: "/app-preview" },
+  appLink: { label: "Study desk", href: "/app" },
   waitlistLink: { label: "Join the waitlist", href: "#waitlist" },
 } as const;
 
@@ -358,6 +359,70 @@ export const appPreview = {
   bottomTabsLabel: "Main sections",
 } as const;
 
+export const studyApp = {
+  metaTitle: "Your study desk",
+  metaDescription: "Sign in to Y-Paper to track your private topic progress, practice marks and study notes.",
+  brand: "Y-Paper study space",
+  signInTitle: "Your study desk, wherever you sign in.",
+  signInBody: "Sign in with Google to save topic progress, practice marks and your mistake notebook to your private account. Your data follows you to your other devices.",
+  signInCta: "Continue with Google",
+  signedIn: "Signed in",
+  signOut: "Sign out",
+  navLabel: "Study desk sections",
+  nav: [
+    { id: "dashboard", label: "Dashboard" },
+    { id: "topics", label: "Topics" },
+    { id: "practice", label: "Practice" },
+    { id: "notebook", label: "Mistake notebook" },
+  ],
+  welcome: "Welcome back",
+  dashboardTitle: "Your study desk",
+  dashboardSub: "Your progress is private to your account and syncs as you study.",
+  subjectsTitle: "Your subjects",
+  progress: "Topics revised",
+  completed: "Revised",
+  openTopics: "Browse topics",
+  recentTitle: "Recent practice marks",
+  recentEmpty: "Your marks will appear here after you rate a practice attempt.",
+  topicTitle: "Topic progress",
+  topicSub: "Mark a topic as revised when you feel ready. This saves to your account.",
+  sampleQuestions: "sample question count",
+  allSubjects: "All subjects",
+  markRevised: "Mark as revised",
+  markNotRevised: "Mark as not revised",
+  practiceTitle: "Practice desk",
+  practiceSub: "Try this sample question, then record your own mark. This demo question is not an official past-paper extract.",
+  sampleQuestion: "Sample question",
+  answerLabel: "Work your answer on paper, then compare with the sample answer.",
+  sampleAnswer: "Sample working",
+  revealSampleAnswer: "Show sample working",
+  hideSampleAnswer: "Hide sample working",
+  rateAttempt: "How many marks would you award yourself?",
+  saveMark: "Save mark",
+  sampleAssessmentNote: "This is your own self-assessment; Y-Paper does not automatically mark this sample prompt.",
+  savedMark: "Practice mark saved to your account.",
+  notebookTitle: "Mistake notebook",
+  notebookSub: "Write down what you want to remember. Notes are private to your Google account and sync across devices.",
+  noteSubject: "Subject",
+  noteTopic: "Topic",
+  notePlaceholder: "What will you remember next time?",
+  addNote: "Save note",
+  deleteNote: "Delete note",
+  noteEmpty: "No notes yet. Add a reminder from a tricky question.",
+  syncConnecting: "Connecting your study desk…",
+  syncLive: "Synced to your account",
+  syncPending: "Saving…",
+  syncErrorTitle: "Google sign-in worked, but cloud sync needs one more setup step.",
+  syncErrorBody: "In Firebase, create a Firestore database and publish the rules from the project’s firestore.rules file. Then reload this page.",
+  syncPermissionHelp: "Firestore blocked this request. Publish the firestore.rules file in Firebase Console → Firestore Database → Rules, then reload this page.",
+  syncNetworkHelp: "We could not reach Firestore. Check your internet connection, then reload this page.",
+  configMissing: "Firebase is not configured for this website yet.",
+  loading: "Checking your sign-in…",
+  error: "That didn’t save. Check your connection and try again.",
+  backToSite: "Back to Y-Paper",
+  signedInAs: "Signed in as",
+} as const;
+
 /* ------------------------------------------------------------------ */
 /* Legal placeholders                                                  */
 /* ------------------------------------------------------------------ */
@@ -367,7 +432,7 @@ export const legal = {
     title: "Privacy policy",
     updated: "Last updated: December 2026",
     intro:
-      "This page is a placeholder. The real privacy policy will be written before launch — no student data is collected on this site today.",
+      "Draft notice: when you sign in with Google, Y-Paper stores your Google display name, email address and the study information you choose to save (topic progress, practice marks and notebook notes) in Firebase Firestore. Your records are stored under your account and are not shared with other students. This draft still needs the site owner’s contact and data-deletion process before public launch.",
     sections: [
       {
         heading: "What we collect",
@@ -387,11 +452,11 @@ export const legal = {
     title: "Terms of use",
     updated: "Last updated: December 2026",
     intro:
-      "This page is a placeholder. The full terms will be published before launch — for now this site is a design preview.",
+      "Draft terms: Y-Paper is an early study-space preview. The full terms, site-owner contact details and data-deletion process must be completed before wider public launch.",
     sections: [
       {
         heading: "Using the site",
-        body: "Placeholder: you may browse the landing page and the app preview freely. Sample data is illustrative only.",
+        body: "Y-Paper’s study desk lets you save topic progress, self-assessed practice marks and notebook notes. Practice question content is a sample demonstration, not an official past-paper extract.",
       },
       {
         heading: "Exam board content",

@@ -34,6 +34,9 @@ export function SiteHeader() {
         </nav>
 
         <div className="order-2 flex items-center gap-2 md:order-3">
+          <Link href={header.appLink.href} className="btn btn-secondary btn-sm hidden md:inline-flex">
+            {header.appLink.label}
+          </Link>
           <SignInButton />
           <Link
             href={header.previewLink.href}

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { auth as authCopy } from "@/content";
+import Link from "next/link";
+import { auth as authCopy, header } from "@/content";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { signInWithGoogle, signOutUser, useAuthUser } from "@/lib/auth";
 
@@ -23,6 +24,9 @@ export function SignInButton() {
     const name = user.displayName ?? user.email ?? "";
     return (
       <span className="flex items-center gap-2">
+        <Link href={header.appLink.href} className="btn btn-secondary btn-sm md:hidden">
+          {header.appLink.label}
+        </Link>
         <span
           className="hidden max-w-40 truncate text-sm font-medium text-burgundy/70 lg:inline"
           title={`${authCopy.signedInAs} ${name}`}

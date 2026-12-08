@@ -1,10 +1,12 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -14,21 +16,9 @@ import {
 import { db } from "./firebase";
 
 /**
- * Per-user cloud data layer.
- *
- * Every document lives under `users/{uid}/...`, and the Firestore
- * security rules (see firestore.rules) only let the signed-in owner
- * read or write their own subtree. That is what makes data isolated
- * per account and synced across devices: sign in anywhere, same data.
- *
- * Layout:
- *   users/{uid}                    profile + createdAt + lastActiveAt
- *   users/{uid}/attempts/{id}      one doc per answered question
- *   users/{uid}/progress/{subject} per-subject topic progress
- *   users/{uid}/mistakes/{id}      mistake notebook entries
- *   users/{uid}/streak/current     daily streak state
+ * Per-user cloud data layer. All paths are nested under users/{uid};
+ * firestore.rules enforces that only that signed-in UID can access them.
  */
-
 export type UserProfile = {
   displayName: string;
   email: string;
@@ -51,13 +41,33 @@ export type Attempt = AttemptInput & {
   createdAt: Timestamp | null;
 };
 
-/** Creates the user's profile doc on first sign-in, touches it after. */
+export type TopicProgress = {
+  id: string;
+  subjectId: string;
+  topic: string;
+  completed: boolean;
+  updatedAt: Timestamp | null;
+};
+
+export type StudyNote = {
+  id: string;
+  subject: string;
+  topic: string;
+  text: string;
+  createdAt: Timestamp | null;
+};
+
+function requireDb() {
+  if (!db) throw new Error("Firebase is not configured.");
+  return db;
+}
+
 export async function ensureUserDoc(
   uid: string,
   profile: { displayName?: string | null; email?: string | null; photoURL?: string | null },
 ): Promise<void> {
-  if (!db) return;
-  const ref = doc(db, "users", uid);
+  const firestore = requireDb();
+  const ref = doc(firestore, "users", uid);
   const snapshot = await getDoc(ref);
   if (!snapshot.exists()) {
     await setDoc(ref, {
@@ -72,52 +82,119 @@ export async function ensureUserDoc(
   }
 }
 
-/** Saves one answered question to the student's attempt history. */
 export async function recordAttempt(uid: string, attempt: AttemptInput): Promise<void> {
-  if (!db) return;
-  await addDoc(collection(db, "users", uid, "attempts"), {
+  const firestore = requireDb();
+  await addDoc(collection(firestore, "users", uid, "attempts"), {
     ...attempt,
     createdAt: serverTimestamp(),
   });
 }
 
-/** Latest attempts, newest first — feeds "recent marks". */
 export async function getRecentAttempts(uid: string, count = 10): Promise<Attempt[]> {
-  if (!db) return [];
+  const firestore = requireDb();
   const q = query(
-    collection(db, "users", uid, "attempts"),
+    collection(firestore, "users", uid, "attempts"),
     orderBy("createdAt", "desc"),
     limit(count),
   );
   const snapshot = await getDocs(q);
-  return snapshot.docs.map((d) => ({
-    id: d.id,
-    ...(d.data() as Omit<Attempt, "id">),
-  }));
+  return snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Attempt, "id">) }));
 }
 
-/** Saves per-subject topic progress (questions done, marks, best). */
+export function subscribeRecentAttempts(
+  uid: string,
+  onData: (attempts: Attempt[]) => void,
+  onError: (error: Error) => void,
+): () => void {
+  const firestore = requireDb();
+  const q = query(
+    collection(firestore, "users", uid, "attempts"),
+    orderBy("createdAt", "desc"),
+    limit(12),
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => onData(snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Attempt, "id">) }))),
+    onError,
+  );
+}
+
 export async function saveSubjectProgress(
   uid: string,
   subject: string,
   progress: Record<string, { questionsDone: number; correct: number; bestMark: number }>,
 ): Promise<void> {
-  if (!db) return;
+  const firestore = requireDb();
   await setDoc(
-    doc(db, "users", uid, "progress", subject),
+    doc(firestore, "users", uid, "progress", subject),
     { topics: progress, updatedAt: serverTimestamp() },
     { merge: true },
   );
 }
 
-/** Reads per-subject topic progress back. */
 export async function getSubjectProgress(
   uid: string,
   subject: string,
 ): Promise<Record<string, { questionsDone: number; correct: number; bestMark: number }> | null> {
-  if (!db) return null;
-  const snapshot = await getDoc(doc(db, "users", uid, "progress", subject));
+  const firestore = requireDb();
+  const snapshot = await getDoc(doc(firestore, "users", uid, "progress", subject));
   if (!snapshot.exists()) return null;
-  const data = snapshot.data();
-  return (data.topics as Record<string, { questionsDone: number; correct: number; bestMark: number }>) ?? null;
+  return (snapshot.data().topics as Record<string, { questionsDone: number; correct: number; bestMark: number }>) ?? null;
+}
+
+export function subscribeTopicProgress(
+  uid: string,
+  onData: (items: TopicProgress[]) => void,
+  onError: (error: Error) => void,
+): () => void {
+  const firestore = requireDb();
+  return onSnapshot(
+    collection(firestore, "users", uid, "topicProgress"),
+    (snapshot) => onData(snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TopicProgress, "id">) }))),
+    onError,
+  );
+}
+
+export async function setTopicCompleted(
+  uid: string,
+  subjectId: string,
+  topic: string,
+  completed: boolean,
+): Promise<void> {
+  const firestore = requireDb();
+  const slug = topic.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  await setDoc(
+    doc(firestore, "users", uid, "topicProgress", `${subjectId}-${slug}`),
+    { subjectId, topic, completed, updatedAt: serverTimestamp() },
+  );
+}
+
+export function subscribeStudyNotes(
+  uid: string,
+  onData: (notes: StudyNote[]) => void,
+  onError: (error: Error) => void,
+): () => void {
+  const firestore = requireDb();
+  const q = query(collection(firestore, "users", uid, "mistakes"), orderBy("createdAt", "desc"), limit(100));
+  return onSnapshot(
+    q,
+    (snapshot) => onData(snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StudyNote, "id">) }))),
+    onError,
+  );
+}
+
+export async function addStudyNote(
+  uid: string,
+  note: Omit<StudyNote, "id" | "createdAt">,
+): Promise<void> {
+  const firestore = requireDb();
+  await addDoc(collection(firestore, "users", uid, "mistakes"), {
+    ...note,
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function deleteStudyNote(uid: string, noteId: string): Promise<void> {
+  const firestore = requireDb();
+  await deleteDoc(doc(firestore, "users", uid, "mistakes", noteId));
 }

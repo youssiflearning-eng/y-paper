@@ -9,7 +9,8 @@ import {
   type User,
 } from "firebase/auth";
 import { auth, isFirebaseConfigured } from "./firebase";
-import { ensureUserDoc } from "./userData";
+
+export type AuthSession = { user: User | null; loading: boolean };
 
 /**
  * Google sign-in only — no email/password accounts.
@@ -20,31 +21,36 @@ import { ensureUserDoc } from "./userData";
  */
 
 /** Subscribes to the current user. Returns null when signed out. */
-export function useAuthUser(): User | null {
+export function useAuthSession(): AuthSession {
   const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!auth) return;
-    const unsubscribe = onAuthStateChanged(auth, (next) => setUser(next));
+    if (!auth) {
+      setLoading(false);
+      return;
+    }
+    const unsubscribe = onAuthStateChanged(auth, (next) => {
+      setUser(next);
+      setLoading(false);
+    });
     return unsubscribe;
   }, []);
 
-  return user;
+  return { user, loading };
+}
+
+export function useAuthUser(): User | null {
+  return useAuthSession().user;
 }
 
 /** Opens the Google account picker and signs in. */
 export async function signInWithGoogle(): Promise<void> {
   if (!auth || !isFirebaseConfigured) return;
   const provider = new GoogleAuthProvider();
-  const credential = await signInWithPopup(auth, provider);
-  const { user } = credential;
-  // Create the student's cloud profile on first sign-in; refresh the
-  // last-active stamp on later ones. Data itself stays per-user.
-  await ensureUserDoc(user.uid, {
-    displayName: user.displayName,
-    email: user.email,
-    photoURL: user.photoURL,
-  });
+  // Keep auth and Firestore setup separate: the user can still sign in
+  // successfully if Firestore has not been created/configured yet.
+  await signInWithPopup(auth, provider);
 }
 
 export async function signOutUser(): Promise<void> {
