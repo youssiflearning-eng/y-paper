@@ -92,7 +92,7 @@
     "questionTotal": 40,
     "marks": 4,
     "topic": "Simultaneous equations",
-    "question": "Solve the simultaneous equations. Give your answers to one decimal place. 3x + 2y = 19 and 5x − 2y = 11.",
+    "question": "Solve the simultaneous equations. Give your answers to one decimal place. 3x + 2y = 19 and 5x − 2y = 21.",
     "sampleAnswer": "x = 5.0, y = 2.0"
   }
 }

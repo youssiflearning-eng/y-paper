@@ -31,6 +31,7 @@ export type AttemptInput = {
   subject: string;
   topic: string;
   questionId?: string;
+  answerText?: string;
   score: number;
   total: number;
   correct: boolean;

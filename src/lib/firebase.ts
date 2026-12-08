@@ -10,9 +10,8 @@ import { getFirestore, type Firestore } from "firebase/firestore";
  * inside the browser bundle by design — but they still live in env
  * vars so they can differ per environment.
  *
- * If the variables are missing (e.g. before the project is wired up),
- * the app keeps working as a static design preview and the sign-in
- * button stays hidden.
+ * If the variables are missing, the study desk explains that Firebase
+ * is not configured instead of silently failing on a sign-in click.
  */
 
 const firebaseConfig = {
@@ -26,7 +25,9 @@ const firebaseConfig = {
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey &&
+    firebaseConfig.authDomain &&
     firebaseConfig.projectId &&
+    firebaseConfig.messagingSenderId &&
     firebaseConfig.appId,
 );
 

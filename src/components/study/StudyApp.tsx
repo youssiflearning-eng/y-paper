@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import data from "@/data/app-preview.json";
-import { studyApp as copy } from "@/content";
-import { signInWithGoogle, signOutUser, useAuthSession } from "@/lib/auth";
+import data from "@/data/study-data.json";
+import { auth as authCopy, studyApp as copy } from "@/content";
+import { authErrorCode, signInWithGoogle, signOutUser, useAuthSession } from "@/lib/auth";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import {
   addStudyNote,
@@ -24,52 +24,82 @@ type View = "dashboard" | "topics" | "practice" | "notebook";
 type Subject = (typeof data.subjects)[number];
 type Topic = { name: string; done: number; total: number };
 type CloudState = "connecting" | "ready" | "saving" | "error";
+type CloudError = "database" | "permission" | "network" | "generic";
 
 const subjects = data.subjects as Subject[];
 const topicsBySubject = data.topics as unknown as Record<string, Topic[]>;
 const timedQuestion = data.timed;
 const navItems = copy.nav as ReadonlyArray<{ id: View; label: string }>;
 
-function friendlyError(error: unknown) {
-  const code = (error as { code?: string } | null)?.code;
+function topicKey(subjectId: string, topic: string) {
+  const slug = topic.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `${subjectId}-${slug}`;
+}
+
+function friendlyCloudError(error: unknown): CloudError {
+  const code = (error as { code?: string } | null)?.code ?? "";
   if (code === "permission-denied") return "permission";
+  if (code === "not-found" || code === "failed-precondition") return "database";
   if (code === "unavailable" || code === "network-request-failed") return "network";
   return "generic";
 }
 
-function formatDate(value: Attempt["createdAt"] | StudyNote["createdAt"]) {
-  if (!value) return "";
-  return value.toDate().toLocaleDateString(undefined, { day: "numeric", month: "short" });
+function authMessage(code: string) {
+  if (code === "auth/unauthorized-domain") return authCopy.unauthorizedDomain;
+  if (code === "auth/popup-closed-by-user") return authCopy.closedError;
+  if (code === "auth/popup-blocked") return authCopy.popupHelp;
+  if (code === "auth/config-missing") return authCopy.configError;
+  if (code.includes("network")) return authCopy.networkError;
+  return authCopy.genericError;
+}
+
+function dateLabel(attempt: Attempt) {
+  return attempt.createdAt?.toDate().toLocaleDateString(undefined, { day: "numeric", month: "short" }) ?? copy.dateUnknown;
 }
 
 export function StudyApp() {
-  const { user, loading } = useAuthSession();
+  const { user, loading, redirectError } = useAuthSession();
   const [view, setView] = useState<View>("dashboard");
-  const [subjectId, setSubjectId] = useState(subjects[0].id);
   const [topicFilter, setTopicFilter] = useState(subjects[0].id);
   const [topicProgress, setTopicProgress] = useState<TopicProgress[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [cloudState, setCloudState] = useState<CloudState>("connecting");
-  const [cloudError, setCloudError] = useState<"permission" | "network" | "generic">("generic");
+  const [cloudError, setCloudError] = useState<CloudError>("generic");
   const [signInBusy, setSignInBusy] = useState(false);
-  const [signInError, setSignInError] = useState(false);
+  const [signInError, setSignInError] = useState<string | null>(null);
   const [actionError, setActionError] = useState(false);
   const [saveNotice, setSaveNotice] = useState("");
   const [score, setScore] = useState<number | null>(null);
+  const [answer, setAnswer] = useState("");
   const [showSampleAnswer, setShowSampleAnswer] = useState(false);
   const [noteSubject, setNoteSubject] = useState(subjects[0].id);
   const [noteTopic, setNoteTopic] = useState(topicsBySubject[subjects[0].id]?.[0]?.name ?? "");
   const [noteText, setNoteText] = useState("");
   const [deletingNote, setDeletingNote] = useState<string | null>(null);
+  const [seconds, setSeconds] = useState(25 * 60);
+  const [timerRunning, setTimerRunning] = useState(false);
 
-  const subject = subjects.find((item) => item.id === subjectId) ?? subjects[0];
-  const filteredSubject = subjects.find((item) => item.id === topicFilter) ?? subjects[0];
-  const filteredTopics = topicsBySubject[filteredSubject.id] ?? [];
-  const completedIds = useMemo(
-    () => new Set(topicProgress.filter((item) => item.completed).map((item) => item.id)),
-    [topicProgress],
-  );
+  const topicSubject = subjects.find((item) => item.id === topicFilter) ?? subjects[0];
+  const visibleTopics = topicsBySubject[topicSubject.id] ?? [];
+  const completedIds = useMemo(() => new Set(topicProgress.filter((item) => item.completed).map((item) => item.id)), [topicProgress]);
+  const completedCount = topicProgress.filter((item) => item.completed).length;
+  const totalTopicCount = subjects.reduce((sum, item) => sum + (topicsBySubject[item.id]?.length ?? 0), 0);
+  const totalProgress = totalTopicCount ? Math.round((completedCount / totalTopicCount) * 100) : 0;
+  const cloudMessage = cloudState === "error"
+    ? cloudError === "database" ? copy.syncDatabaseMissing
+      : cloudError === "permission" ? copy.syncRulesMissing
+        : cloudError === "network" ? copy.syncNetwork : copy.syncGeneric
+    : cloudState === "saving" ? copy.syncSaving
+      : cloudState === "connecting" ? copy.syncConnecting : copy.syncLive;
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedView = params.get("view");
+    const requestedSubject = params.get("subject");
+    if (requestedView === "topics" || requestedView === "practice" || requestedView === "notebook" || requestedView === "dashboard") setView(requestedView);
+    if (requestedSubject && subjects.some((subject) => subject.id === requestedSubject)) setTopicFilter(requestedSubject);
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -85,32 +115,30 @@ export function StudyApp() {
     setCloudState("connecting");
     setActionError(false);
 
-    void ensureUserDoc(user.uid, {
-      displayName: user.displayName,
-      email: user.email,
-      photoURL: user.photoURL,
-    }).then(() => {
-      if (!active) return;
-      setCloudState("ready");
-      const onError = (error: Error) => {
-        console.error("Y-Paper cloud sync error", error);
+    void ensureUserDoc(user.uid, { displayName: user.displayName, email: user.email, photoURL: user.photoURL })
+      .then(() => {
+        if (!active) return;
+        setCloudState("ready");
+        const onError = (error: Error) => {
+          console.error("Y-Paper cloud sync error", error);
+          if (active) {
+            setCloudError(friendlyCloudError(error));
+            setCloudState("error");
+          }
+        };
+        unsubscribers.push(
+          subscribeTopicProgress(user.uid, setTopicProgress, onError),
+          subscribeRecentAttempts(user.uid, setAttempts, onError),
+          subscribeStudyNotes(user.uid, setNotes, onError),
+        );
+      })
+      .catch((error: unknown) => {
+        console.error("Y-Paper profile setup error", error);
         if (active) {
-          setCloudError(friendlyError(error));
+          setCloudError(friendlyCloudError(error));
           setCloudState("error");
         }
-      };
-      unsubscribers.push(
-        subscribeTopicProgress(user.uid, setTopicProgress, onError),
-        subscribeRecentAttempts(user.uid, setAttempts, onError),
-        subscribeStudyNotes(user.uid, setNotes, onError),
-      );
-    }).catch((error: unknown) => {
-      console.error("Y-Paper profile setup error", error);
-      if (active) {
-        setCloudError(friendlyError(error));
-        setCloudState("error");
-      }
-    });
+      });
 
     return () => {
       active = false;
@@ -123,18 +151,33 @@ export function StudyApp() {
     setNoteTopic((current) => (topicsBySubject[noteSubject]?.some((topic) => topic.name === current) ? current : firstTopic));
   }, [noteSubject]);
 
-  async function runCloudAction(action: () => Promise<void>, successMessage = ""): Promise<boolean> {
+  useEffect(() => {
+    if (!timerRunning) return;
+    const timer = window.setInterval(() => {
+      setSeconds((remaining) => {
+        if (remaining <= 1) {
+          window.clearInterval(timer);
+          setTimerRunning(false);
+          return 0;
+        }
+        return remaining - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [timerRunning]);
+
+  async function runCloudAction(action: () => Promise<void>, success = ""): Promise<boolean> {
     setActionError(false);
     setSaveNotice("");
     setCloudState("saving");
     try {
       await action();
       setCloudState("ready");
-      setSaveNotice(successMessage);
+      setSaveNotice(success);
       return true;
     } catch (error) {
       console.error("Y-Paper save error", error);
-      setCloudError(friendlyError(error));
+      setCloudError(friendlyCloudError(error));
       setCloudState("error");
       setActionError(true);
       return false;
@@ -144,240 +187,231 @@ export function StudyApp() {
   async function submitNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user || !noteText.trim()) return;
-    const text = noteText.trim();
-    const saved = await runCloudAction(() => addStudyNote(user.uid, { subject: noteSubject, topic: noteTopic, text }));
+    const saved = await runCloudAction(() => addStudyNote(user.uid, { subject: noteSubject, topic: noteTopic, text: noteText.trim() }));
     if (saved) setNoteText("");
   }
 
-  const cloudStatusText = cloudState === "connecting"
-    ? copy.syncConnecting
-    : cloudState === "saving"
-      ? copy.syncPending
-      : cloudState === "error"
-        ? copy.syncErrorTitle
-        : copy.syncLive;
+  async function submitAttempt() {
+    if (!user || score === null) return;
+    const savedScore = score;
+    const saved = await runCloudAction(() => recordAttempt(user.uid, {
+      subject: timedQuestion.subject,
+      topic: timedQuestion.topic,
+      questionId: "sample-simultaneous-equations",
+      answerText: answer.trim(),
+      score: savedScore,
+      total: 4,
+      correct: savedScore === 4,
+    }), copy.savedAttempt);
+    if (saved) {
+      setScore(null);
+      setAnswer("");
+    }
+  }
 
   if (loading) {
-    return (
-      <main className="wrap flex min-h-dvh items-center justify-center py-12">
-        <p className="text-sm text-burgundy/70" role="status">{copy.loading}</p>
-      </main>
-    );
+    return <main className="flex min-h-dvh items-center justify-center bg-blush"><p role="status" className="text-sm text-burgundy/70">{copy.loading}</p></main>;
   }
 
   if (!isFirebaseConfigured) {
     return (
-      <main className="wrap flex min-h-dvh items-center justify-center py-12">
-        <section className="sheet sheet--plain w-full max-w-xl p-8 text-center sm:p-10">
-          <h1 className="display text-3xl">{copy.brand}</h1>
-          <p className="mt-4 text-sm leading-6 text-burgundy/70">{copy.configMissing}</p>
-          <Link href="/" className="btn btn-secondary mt-6">{copy.backToSite}</Link>
+      <main className="flex min-h-dvh items-center justify-center bg-blush px-4 py-12">
+        <section className="w-full max-w-lg rounded-[28px] border border-blush-border bg-white p-8 sm:p-12">
+          <Link href="/" className="text-sm font-semibold text-burgundy">← {copy.backHome}</Link>
+          <h1 className="mt-10 text-4xl font-semibold tracking-[-.05em]">{copy.loginTitle}</h1>
+          <p className="mt-4 leading-7 text-burgundy/70">{authCopy.configError}</p>
         </section>
       </main>
     );
   }
 
   if (!user) {
+    const currentError = signInError ?? redirectError;
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-blush px-4 py-10">
-        <section className="sheet sheet--plain w-full max-w-xl p-8 text-center sm:p-12">
-          <Link href="/" className="text-sm font-semibold text-burgundy underline underline-offset-4">{copy.backToSite}</Link>
-          <h1 className="display mt-7 text-4xl leading-tight sm:text-5xl">{copy.signInTitle}</h1>
-          <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-burgundy/70">{copy.signInBody}</p>
-          <button
-            type="button"
-            className="btn btn-primary mt-7"
-            disabled={signInBusy}
-            onClick={async () => {
+      <main className="grid min-h-dvh bg-blush lg:grid-cols-[1.05fr_.95fr]">
+        <section className="relative flex min-h-[40vh] flex-col justify-between overflow-hidden bg-burgundy p-7 text-white sm:p-10 lg:min-h-dvh lg:p-14">
+          <Link href="/" className="relative z-10 w-fit text-lg font-semibold tracking-tight text-white">Y-Paper<span className="text-blush">.</span></Link>
+          <div className="relative z-10 max-w-xl py-10 lg:py-0">
+            <p className="text-sm font-medium text-blush">Private study space · Google sign-in</p>
+            <h1 className="mt-5 text-5xl font-semibold leading-[.98] tracking-[-.06em] sm:text-6xl">{copy.loginTitle}</h1>
+            <p className="mt-5 max-w-lg text-base leading-7 text-blush/90">{copy.loginBody}</p>
+            <ul className="mt-8 space-y-3 text-sm text-blush/90">{copy.loginBenefits.map((item) => <li key={item} className="flex items-center gap-3"><span className="flex size-6 items-center justify-center rounded-full border border-blush/50 text-xs">✓</span>{item}</li>)}</ul>
+          </div>
+          <p className="relative z-10 text-xs text-blush/80">{copy.loginFootnote}</p>
+          <span aria-hidden="true" className="pointer-events-none absolute -right-20 top-1/4 size-72 rounded-full border border-blush/15 sm:size-96" />
+          <span aria-hidden="true" className="pointer-events-none absolute -right-8 top-[31%] size-52 rounded-full border border-blush/15 sm:size-72" />
+        </section>
+        <section className="flex items-center justify-center px-4 py-12 sm:px-8">
+          <div className="w-full max-w-md rounded-[28px] border border-blush-border bg-white p-7 sm:p-10">
+            <Link href="/" className="text-sm font-medium text-burgundy/70">← {copy.backHome}</Link>
+            <p className="eyebrow mt-9">{copy.accountTitle}</p>
+            <h2 className="mt-3 text-3xl font-semibold tracking-[-.04em]">{copy.accountHeading}</h2>
+            <p className="mt-3 text-sm leading-6 text-burgundy/70">{copy.accountBody}</p>
+            <button type="button" className="btn btn-primary mt-7 w-full" disabled={signInBusy} onClick={async () => {
               setSignInBusy(true);
-              setSignInError(false);
+              setSignInError(null);
               try {
                 await signInWithGoogle();
               } catch (error) {
-                console.error("Google sign-in error", error);
-                setSignInError(true);
+                setSignInError(authErrorCode(error));
               } finally {
                 setSignInBusy(false);
               }
-            }}
-          >
-            <GoogleMark />
-            {signInBusy ? copy.syncConnecting : copy.signInCta}
-          </button>
-          {signInError ? <p className="mt-3 text-sm font-medium" role="alert">{copy.error}</p> : null}
-          <p className="mt-5 text-xs text-burgundy/70">{copy.signInPrivacy}</p>
+            }}><GoogleMark />{signInBusy ? authCopy.signingIn : authCopy.signIn}</button>
+            {currentError ? <div role="alert" className="mt-4 rounded-xl border border-blush-border bg-blush p-3 text-sm leading-6 text-burgundy">{authMessage(currentError)}{currentError === "auth/unauthorized-domain" ? <strong className="mt-1 block">{typeof window !== "undefined" ? window.location.hostname : "y-paper.vercel.app"}</strong> : null}</div> : null}
+            <p className="mt-5 text-center text-xs text-burgundy/70">{copy.loginFootnote}</p>
+          </div>
         </section>
       </main>
     );
   }
 
-  const totalTopics = subjects.reduce((sum, item) => sum + (topicsBySubject[item.id]?.length ?? 0), 0);
-  const finishedCount = topicProgress.filter((item) => item.completed).length;
-  const totalPercent = totalTopics > 0 ? Math.round((finishedCount / totalTopics) * 100) : 0;
+  const firstName = user.displayName?.split(" ")[0] ?? copy.studentFallback;
+  const isBusy = cloudState === "connecting" || cloudState === "saving";
+  const time = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 
   return (
-    <div className="min-h-dvh bg-blush pb-24 md:pb-8">
-      <header className="border-b border-blush-border bg-white">
-        <div className="wrap flex flex-wrap items-center justify-between gap-3 py-3">
-          <Link href="/" className="text-lg font-semibold tracking-tight">{copy.brand}</Link>
-          <div className="flex items-center gap-3">
-            <span className="hidden max-w-48 truncate text-sm text-burgundy/70 sm:inline" title={`${copy.signedInAs} ${user.displayName ?? user.email ?? ""}`}>
-              {user.displayName ?? user.email}
-            </span>
-            <button type="button" onClick={() => void signOutUser()} className="btn btn-secondary btn-sm">{copy.signOut}</button>
-          </div>
+    <div className="min-h-dvh bg-blush lg:flex">
+      <aside className="sticky top-0 z-30 hidden h-dvh w-[264px] shrink-0 flex-col border-r border-blush-border bg-white px-5 py-6 lg:flex">
+        <Link href="/" className="flex items-center gap-3 text-lg font-semibold tracking-tight"><span className="flex size-10 items-center justify-center rounded-xl bg-burgundy text-sm text-white">Y</span>Y-Paper</Link>
+        <p className="mt-10 px-3 text-xs font-semibold text-burgundy/50">{copy.sideLabel}</p>
+        <nav aria-label={copy.navLabel} className="mt-3 space-y-1">
+          {navItems.map((item) => <button key={item.id} type="button" onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} className={`app-nav-item ${view === item.id ? "app-nav-item--active" : ""}`}><NavIcon view={item.id} />{item.label}</button>)}
+        </nav>
+        <div className="mt-auto rounded-2xl border border-blush-border bg-blush p-4">
+          <span className="flex items-center gap-2 text-xs font-medium text-burgundy/70"><span className={`size-2 rounded-full ${cloudState === "error" ? "bg-burgundy" : "bg-burgundy/70"}`} />{cloudState === "error" ? copy.syncNeedsAttention : cloudState === "saving" ? copy.syncSaving : cloudState === "connecting" ? copy.syncConnecting : copy.syncLive}</span>
+          <p className="mt-3 truncate text-sm font-semibold">{user.displayName ?? user.email}</p>
+          <button type="button" onClick={() => void signOutUser()} className="mt-2 text-xs font-medium text-burgundy/70 underline underline-offset-4 hover:text-burgundy">{authCopy.signOut}</button>
         </div>
-      </header>
+      </aside>
 
-      <nav aria-label={copy.navLabel} className="wrap sticky top-0 z-20 hidden gap-2 border-b border-blush-border bg-blush/95 py-3 backdrop-blur-sm md:flex">
-        {navItems.map((item) => (
-          <button key={item.id} type="button" onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} className={`tab${view === item.id ? " tab--active" : ""}`}>
-            {item.label}
-          </button>
-        ))}
-        <span className="ml-auto flex items-center gap-2 px-2 text-xs font-medium text-burgundy/70" role="status">
-          <span className={`size-2 rounded-full ${cloudState === "error" ? "bg-burgundy" : "bg-burgundy/70"}`} aria-hidden="true" />
-          {cloudStatusText}
-        </span>
-      </nav>
-
-      <main className="wrap py-6 sm:py-8">
-        {cloudState === "error" ? (
-          <section className="sheet sheet--plain mb-5 border-l-4 border-l-burgundy p-4" role="alert">
-            <h2 className="font-semibold">{copy.syncErrorTitle}</h2>
-            <p className="mt-1 text-sm leading-6 text-burgundy/70">{cloudError === "permission" ? copy.syncPermissionHelp : cloudError === "network" ? copy.syncNetworkHelp : copy.syncErrorBody}</p>
-          </section>
-        ) : null}
-        {actionError ? <p className="mb-4 text-sm font-medium" role="alert">{copy.error}</p> : null}
-        {saveNotice ? <p className="mb-4 text-sm font-medium text-burgundy" role="status">{saveNotice}</p> : null}
-
-        {view === "dashboard" ? (
-          <div>
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="font-hand text-2xl leading-none text-burgundy">{copy.welcome}, {user.displayName?.split(" ")[0] ?? ""}</p>
-                <h1 className="display mt-2 text-3xl sm:text-4xl">{copy.dashboardTitle}</h1>
-                <p className="mt-2 max-w-2xl text-sm text-burgundy/70">{copy.dashboardSub}</p>
-              </div>
-              <div className="sheet sheet--plain flex items-center gap-3 px-4 py-3">
-                <span className="text-2xl font-semibold tabular-nums">{totalPercent}%</span>
-                <span className="max-w-28 text-xs text-burgundy/70">{finishedCount} / {totalTopics} {copy.progress}</span>
-              </div>
-            </div>
-
-            <section className="mt-7" aria-labelledby="subjects-heading">
-              <h2 id="subjects-heading" className="text-lg font-semibold">{copy.subjectsTitle}</h2>
-              <ul className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {subjects.map((item) => {
-                  const list = topicsBySubject[item.id] ?? [];
-                  const done = list.filter((topic) => completedIds.has(topicKey(item.id, topic.name))).length;
-                  const percent = list.length ? Math.round((done / list.length) * 100) : 0;
-                  return (
-                    <li key={item.id} className="sheet sheet--plain p-5">
-                      <div className="flex items-start justify-between gap-3">
-                        <div><h3 className="font-semibold">{item.name}</h3><p className="mt-1 text-xs text-burgundy/70">{item.code}</p></div>
-                        <span className="chip chip--outline">{done}/{list.length}</span>
-                      </div>
-                      <div className="mt-4 h-2 overflow-hidden rounded-full border border-blush-border bg-blush" role="progressbar" aria-label={`${item.name} ${copy.progress}`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-                        <div className="h-full rounded-full bg-burgundy" style={{ width: `${percent}%` }} />
-                      </div>
-                      <p className="mt-2 text-xs text-burgundy/70">{percent}% {copy.completed}</p>
-                      <button type="button" className="btn btn-secondary btn-sm mt-4" onClick={() => { setTopicFilter(item.id); setView("topics"); }}>{copy.openTopics}</button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-
-            <section className="mt-7" aria-labelledby="recent-heading">
-              <h2 id="recent-heading" className="text-lg font-semibold">{copy.recentTitle}</h2>
-              <div className="sheet sheet--plain mt-3 overflow-hidden">
-                {attempts.length ? <ul>{attempts.slice(0, 5).map((attempt) => <li key={attempt.id} className="flex items-center justify-between gap-3 border-b border-blush-border px-5 py-3 last:border-0"><span className="text-sm font-medium">{attempt.subject} · {attempt.topic}</span><span className="text-sm tabular-nums">{attempt.score}/{attempt.total} · {formatDate(attempt.createdAt)}</span></li>)}</ul> : <p className="px-5 py-4 text-sm text-burgundy/70">{copy.recentEmpty}</p>}
-              </div>
-            </section>
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 border-b border-blush-border bg-white/95 backdrop-blur-sm">
+          <div className="flex min-h-16 items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
+            <Link href="/" className="flex items-center gap-2 text-base font-semibold tracking-tight lg:hidden"><span className="flex size-8 items-center justify-center rounded-lg bg-burgundy text-xs text-white">Y</span>Y-Paper</Link>
+            <div className="hidden min-w-0 lg:block"><p className="truncate text-sm font-semibold">{pageTitle(view)}</p><p className="mt-0.5 text-xs text-burgundy/60">{user.email}</p></div>
+            <span className={`ml-auto flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium ${cloudState === "error" ? "border-burgundy/40 bg-blush" : "border-blush-border bg-white"}`} role="status"><span className={`size-2 rounded-full ${cloudState === "error" ? "bg-burgundy" : "bg-burgundy/70"}`} />{cloudState === "error" ? copy.syncNeedsAttention : cloudState === "saving" ? copy.syncSaving : cloudState === "connecting" ? copy.syncConnecting : copy.syncLive}</span>
+            <button type="button" onClick={() => void signOutUser()} className="btn btn-ghost btn-sm lg:hidden">{authCopy.signOut}</button>
           </div>
-        ) : null}
+        </header>
 
-        {view === "topics" ? (
-          <section aria-labelledby="topics-heading">
-            <h1 id="topics-heading" className="display text-3xl sm:text-4xl">{copy.topicTitle}</h1>
-            <p className="mt-2 text-sm text-burgundy/70">{copy.topicSub}</p>
-            <div role="group" aria-label={copy.allSubjects} className="mt-5 flex flex-wrap gap-2">
-              {subjects.map((item) => <button key={item.id} type="button" className={`tab${topicFilter === item.id ? " tab--active" : ""}`} aria-pressed={topicFilter === item.id} onClick={() => setTopicFilter(item.id)}>{item.name}</button>)}
-            </div>
-            <div className="sheet mt-5 overflow-hidden">
-              <ul>{filteredTopics.map((topic) => {
-                const completed = completedIds.has(topicKey(filteredSubject.id, topic.name));
-                return <li key={topic.name} className="flex flex-wrap items-center justify-between gap-3 border-b border-blush-border py-4 pr-4 pl-12 last:border-0 sm:pl-14 sm:pr-5">
-                  <div className="min-w-0"><h2 className="font-medium">{topic.name}</h2><p className="mt-1 text-xs text-burgundy/70">{completed ? copy.completed : `${topic.total} ${copy.sampleQuestions}`}</p></div>
-                  <button type="button" disabled={cloudState === "connecting" || cloudState === "saving"} className={`btn btn-sm ${completed ? "btn-secondary" : "btn-primary"}`} aria-pressed={completed} onClick={() => void runCloudAction(() => setTopicCompleted(user.uid, filteredSubject.id, topic.name, !completed))}>{completed ? copy.markNotRevised : copy.markRevised}</button>
-                </li>;
-              })}</ul>
-            </div>
-          </section>
-        ) : null}
+        <main className="mx-auto max-w-[1180px] px-4 py-6 sm:px-7 sm:py-8 lg:px-10">
+          {cloudState === "error" ? <section className="mb-6 flex items-start gap-3 rounded-2xl border border-blush-border bg-white p-4" role="alert"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-highlight font-semibold">!</span><div><h2 className="font-semibold">{copy.syncNeedsAttention}</h2><p className="mt-1 max-w-3xl text-sm leading-6 text-burgundy/70">{cloudMessage}</p></div></section> : null}
+          {actionError ? <p role="alert" className="mb-4 text-sm font-medium">{copy.genericError}</p> : null}
+          {saveNotice ? <p role="status" className="mb-4 text-sm font-semibold">{saveNotice}</p> : null}
 
-        {view === "practice" ? (
-          <section aria-labelledby="practice-heading" className="mx-auto max-w-3xl">
-            <h1 id="practice-heading" className="display text-3xl sm:text-4xl">{copy.practiceTitle}</h1>
-            <p className="mt-2 text-sm text-burgundy/70">{copy.practiceSub}</p>
-            <article className="sheet mt-5 py-5 pr-5 pl-12 sm:py-7 sm:pr-7 sm:pl-14">
-              <span className="chip chip--outline">{copy.sampleQuestion}</span>
-              <p className="mt-4 text-sm leading-7">{timedQuestion.question}</p>
-              <button type="button" className="btn btn-secondary btn-sm mt-4" aria-expanded={showSampleAnswer} onClick={() => setShowSampleAnswer((open) => !open)}>{showSampleAnswer ? copy.hideSampleAnswer : copy.revealSampleAnswer}</button>
-              {showSampleAnswer ? <p className="mt-3 rounded-[10px] border border-blush-border bg-blush px-4 py-3 font-hand text-xl">{timedQuestion.sampleAnswer}</p> : null}
-              <fieldset className="mt-6 border-t border-blush-border pt-5" disabled={cloudState === "connecting" || cloudState === "saving"}>
-                <legend className="text-sm font-semibold">{copy.rateAttempt}</legend>
-                <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={copy.rateAttempt}>
-                  {[0, 1, 2, 3, 4].map((value) => <button key={value} type="button" aria-pressed={score === value} onClick={() => setScore(value)} className={`tab${score === value ? " tab--active" : ""}`}>{value}/4</button>)}
-                </div>
-                <button type="button" className="btn btn-primary mt-4" disabled={score === null || cloudState === "connecting" || cloudState === "saving"} onClick={async () => {
-                  if (score === null) return;
-                  const savedScore = score;
-                  const saved = await runCloudAction(() => recordAttempt(user.uid, { subject: timedQuestion.subject, topic: timedQuestion.topic, questionId: "sample-simultaneous-equations", score: savedScore, total: 4, correct: savedScore === 4 }), copy.savedMark);
-                  if (saved) setScore(null);
-                }}>{copy.saveMark}</button>
-                <p className="mt-2 text-xs text-burgundy/70" role="status">{copy.sampleAssessmentNote}</p>
-              </fieldset>
-            </article>
-          </section>
-        ) : null}
-
-        {view === "notebook" ? (
-          <section aria-labelledby="notebook-heading" className="mx-auto max-w-3xl">
-            <h1 id="notebook-heading" className="display text-3xl sm:text-4xl">{copy.notebookTitle}</h1>
-            <p className="mt-2 text-sm text-burgundy/70">{copy.notebookSub}</p>
-            <form className="sheet sheet--plain mt-5 space-y-4 p-5" onSubmit={(event) => void submitNote(event)}>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block text-sm font-medium">{copy.noteSubject}<select className="field mt-1" value={noteSubject} onChange={(event) => setNoteSubject(event.target.value)}>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-                <label className="block text-sm font-medium">{copy.noteTopic}<select className="field mt-1" value={noteTopic} onChange={(event) => setNoteTopic(event.target.value)}>{(topicsBySubject[noteSubject] ?? []).map((topic) => <option key={topic.name} value={topic.name}>{topic.name}</option>)}</select></label>
+          {view === "dashboard" ? <section>
+            <div className="relative overflow-hidden rounded-[28px] bg-burgundy p-6 text-white sm:p-9">
+              <div className="relative z-10 max-w-2xl">
+                <p className="font-hand text-2xl text-blush">{copy.greeting}, {firstName}</p>
+                <h1 className="mt-2 text-3xl font-semibold leading-tight tracking-[-.05em] sm:text-5xl">{copy.overviewTitle}</h1>
+                <p className="mt-3 max-w-lg text-sm leading-6 text-blush/90">{copy.overviewIntro}</p>
+                <button type="button" onClick={() => setView("practice")} className="btn btn-on-dark mt-6">{copy.continuePractice}<ArrowIcon /></button>
               </div>
-              <label className="block text-sm font-medium">{copy.notePlaceholder}<textarea className="field mt-1 min-h-28 resize-y" maxLength={2000} required value={noteText} onChange={(event) => setNoteText(event.target.value)} /></label>
-              <button type="submit" disabled={!noteText.trim() || cloudState === "connecting" || cloudState === "saving"} className="btn btn-primary">{copy.addNote}</button>
-            </form>
-            <ul className="mt-5 space-y-3">
-              {notes.length ? notes.map((note) => <li key={note.id} className="sheet sheet--plain p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-2"><p className="text-xs font-medium text-burgundy/70">{subjects.find((item) => item.id === note.subject)?.name ?? note.subject} · {note.topic} · {formatDate(note.createdAt)}</p><button type="button" className="btn btn-ghost btn-sm" disabled={deletingNote === note.id} onClick={async () => { setDeletingNote(note.id); await runCloudAction(() => deleteStudyNote(user.uid, note.id)); setDeletingNote(null); }}>{copy.deleteNote}</button></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6">{note.text}</p></li>) : <li className="sheet sheet--plain p-5 text-sm text-burgundy/70">{copy.noteEmpty}</li>}
-            </ul>
-          </section>
-        ) : null}
-      </main>
+              <div className="pointer-events-none absolute -right-10 -top-12 size-52 rounded-full border border-blush/20 sm:right-12 sm:top-[-5rem] sm:size-80" aria-hidden="true" />
+              <div className="pointer-events-none absolute right-5 top-8 hidden size-40 rounded-full border border-blush/20 sm:block" aria-hidden="true" />
+              <div className="absolute bottom-5 right-6 hidden text-right sm:block"><span className="font-hand text-5xl text-blush/90">{totalProgress}%</span><span className="mt-1 block text-xs text-blush/80">{copy.progressLabel}</span></div>
+            </div>
 
-      <nav aria-label={copy.navLabel} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-blush-border bg-white px-2 py-2 md:hidden">
-        {navItems.map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)} className={`rounded-lg px-1 py-2 text-xs font-medium ${view === item.id ? "bg-highlight text-burgundy" : "text-burgundy/70"}`}>{item.label}</button>)}
-      </nav>
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <StatCard label={copy.revisedTopics} value={`${completedCount}/${totalTopicCount}`} detail={copy.starterListNote} />
+              <StatCard label={copy.practiceMarks} value={String(attempts.length)} detail={copy.savedToAccount} />
+              <StatCard label={copy.notebookNotes} value={String(notes.length)} detail={copy.privateAccount} />
+            </div>
+
+            <div className="mt-9 flex flex-wrap items-end justify-between gap-4">
+              <div><p className="eyebrow">{copy.subjectSection}</p><h2 className="mt-3 text-2xl font-semibold tracking-[-.04em]">{copy.subjectHeading}</h2></div>
+              <button type="button" onClick={() => setView("topics")} className="link-quiet">{copy.browseTopics}<span aria-hidden="true"> ↗</span></button>
+            </div>
+            <div className="mt-4 grid gap-4 xl:grid-cols-3">
+              {subjects.map((item) => {
+                const list = topicsBySubject[item.id] ?? [];
+                const done = list.filter((topic) => completedIds.has(topicKey(item.id, topic.name))).length;
+                const pct = list.length ? Math.round(done / list.length * 100) : 0;
+                return <article key={item.id} className="rounded-2xl border border-blush-border bg-white p-5 sm:p-6">
+                  <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-medium text-burgundy/60">{copy.subjectCode} {item.code}</p><h3 className="mt-1 text-xl font-semibold tracking-[-.03em]">{item.name}</h3></div><ProgressDonut value={pct} /></div>
+                  <div className="mt-5 h-2 overflow-hidden rounded-full border border-blush-border bg-blush" role="progressbar" aria-label={`${item.name} ${copy.progressLabel}`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><span className="block h-full rounded-full bg-burgundy transition-[width] duration-300" style={{ width: `${pct}%` }} /></div>
+                  <div className="mt-2 flex items-center justify-between text-xs text-burgundy/70"><span>{done} {copy.of} {list.length} {copy.subjectProgress}</span><span>{pct}%</span></div>
+                  <button type="button" onClick={() => { setTopicFilter(item.id); setView("topics"); }} className="btn btn-secondary btn-sm mt-5">{copy.openTopics}</button>
+                </article>;
+              })}
+            </div>
+
+            <div className="mt-9 grid gap-4 lg:grid-cols-[1.1fr_.9fr]">
+              <section className="rounded-2xl border border-blush-border bg-white p-5 sm:p-6" aria-labelledby="recent-heading"><div className="flex items-center justify-between gap-3"><h2 id="recent-heading" className="text-lg font-semibold">{copy.recentActivity}</h2><button type="button" onClick={() => setView("practice")} className="text-sm font-medium text-burgundy/70 underline underline-offset-4">{copy.practiceLink}</button></div>
+                {attempts.length ? <ul className="mt-3 divide-y divide-blush-border">{attempts.slice(0, 5).map((attempt) => <li key={attempt.id} className="flex items-center justify-between gap-4 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{attempt.topic}</p><p className="mt-1 text-xs text-burgundy/60">{attempt.subject} · {dateLabel(attempt)}</p></div><span className="shrink-0 rounded-lg bg-blush px-3 py-2 text-sm font-semibold tabular-nums">{attempt.score}/{attempt.total}</span></li>)}</ul> : <p className="mt-3 rounded-xl bg-blush p-4 text-sm leading-6 text-burgundy/70">{copy.emptyActivity}</p>}
+              </section>
+              <section className="rounded-2xl border border-blush-border bg-white p-5 sm:p-6"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">{copy.quickActions}</h2><span className="text-xs text-burgundy/60">{copy.oneStep}</span></div><div className="mt-4 grid gap-3"><QuickAction icon="topic" label={copy.openTopics} detail={copy.quickTopics} onClick={() => setView("topics")} /><QuickAction icon="practice" label={copy.continuePractice} detail={copy.quickPractice} onClick={() => setView("practice")} /><QuickAction icon="note" label={copy.notebookTitle} detail={copy.quickNotebook} onClick={() => setView("notebook")} /></div></section>
+            </div>
+          </section> : null}
+
+          {view === "topics" ? <section>
+            <div className="max-w-3xl"><p className="eyebrow">{copy.topicEyebrow}</p><h1 className="mt-3 text-3xl font-semibold tracking-[-.05em] sm:text-4xl">{copy.topicTitle}</h1><p className="mt-3 text-sm leading-6 text-burgundy/70">{copy.topicIntro}</p></div>
+            <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label={copy.allSubjects}>{subjects.map((item) => <button key={item.id} type="button" aria-pressed={topicFilter === item.id} onClick={() => setTopicFilter(item.id)} className={`subject-tab${topicFilter === item.id ? " subject-tab--active" : ""}`}>{item.name}</button>)}</div>
+            <div className="mt-5 rounded-2xl border border-blush-border bg-white p-5 sm:p-7"><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-sm text-burgundy/60">{topicSubject.code} · {topicSubject.name}</p><h2 className="mt-1 text-xl font-semibold">{copy.topicProgressHeading}</h2></div><span className="rounded-xl bg-blush px-3 py-2 text-sm font-semibold">{(topicsBySubject[topicSubject.id] ?? []).filter((topic) => completedIds.has(topicKey(topicSubject.id, topic.name))).length}/{(topicsBySubject[topicSubject.id] ?? []).length} {copy.revised.toLowerCase()}</span></div>
+              <ul className="mt-5 divide-y divide-blush-border">{visibleTopics.map((topic) => { const id = topicKey(topicSubject.id, topic.name); const done = completedIds.has(id); return <li key={topic.name} className="flex flex-wrap items-center justify-between gap-3 py-4"><div className="flex min-w-0 items-center gap-3"><span className={`flex size-9 shrink-0 items-center justify-center rounded-full border ${done ? "border-burgundy bg-burgundy text-white" : "border-blush-border bg-white"}`} aria-hidden="true">{done ? "✓" : "·"}</span><div className="min-w-0"><h3 className="truncate font-medium">{topic.name}</h3><p className="mt-1 text-xs text-burgundy/60">{topic.total} {copy.questionCount}</p></div></div><button type="button" disabled={isBusy} aria-pressed={done} onClick={() => void runCloudAction(() => setTopicCompleted(user.uid, topicSubject.id, topic.name, !done))} className={`btn btn-sm ${done ? "btn-secondary" : "btn-primary"}`}>{done ? copy.undoRevised : copy.markRevised}</button></li>; })}</ul>
+            </div>
+          </section> : null}
+
+          {view === "practice" ? <section className="mx-auto max-w-5xl">
+            <div className="max-w-3xl"><p className="eyebrow">{copy.practiceEyebrow}</p><h1 className="mt-3 text-3xl font-semibold tracking-[-.05em] sm:text-4xl">{copy.practiceTitle}</h1><p className="mt-3 text-sm leading-6 text-burgundy/70">{copy.practiceIntro}</p></div>
+            <div className="mt-6 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+              <article className="rounded-2xl border border-blush-border bg-white p-5 sm:p-8"><div className="flex flex-wrap items-center justify-between gap-3"><div><span className="chip chip--outline">{copy.sampleLabel}</span><p className="mt-3 text-xs font-medium text-burgundy/60">{timedQuestion.subject} · {timedQuestion.topic} · {timedQuestion.marks} {copy.marks}</p></div><button type="button" className="btn btn-ghost btn-sm xl:hidden" aria-label={copy.timerLabel}>{time}</button></div>
+                <p className="mt-6 text-lg leading-8">{timedQuestion.question}</p>
+                <label className="mt-6 block text-sm font-semibold">{copy.answerLabel}<textarea className="field mt-2 min-h-36 resize-y font-normal" value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder={copy.answerPlaceholder} /></label>
+                <div className="mt-4"><button type="button" aria-expanded={showSampleAnswer} className="link-quiet text-sm" onClick={() => setShowSampleAnswer((shown) => !shown)}>{showSampleAnswer ? copy.hideWorking : copy.showWorking}</button>{showSampleAnswer ? <p className="mt-3 rounded-xl border border-blush-border bg-blush p-4 font-hand text-2xl">{timedQuestion.sampleAnswer}</p> : null}</div>
+                <fieldset className="mt-7 border-t border-blush-border pt-6" disabled={isBusy}><legend className="text-sm font-semibold">{copy.selfMarkLabel}</legend><div className="mt-3 flex flex-wrap gap-2">{[0, 1, 2, 3, 4].map((value) => <button key={value} type="button" aria-pressed={score === value} onClick={() => setScore(value)} className={`score-option${score === value ? " score-option--active" : ""}`}>{value} <span className="text-xs font-normal">/ 4</span></button>)}</div><button type="button" disabled={score === null || isBusy} onClick={() => void submitAttempt()} className="btn btn-primary mt-5">{copy.saveAttempt}</button><p className="mt-3 text-xs leading-5 text-burgundy/60">{copy.selfMarkNote}</p></fieldset>
+              </article>
+              <aside className="rounded-2xl border border-blush-border bg-white p-5"><p className="text-sm font-semibold">{copy.timerLabel}</p><p className="mt-3 text-4xl font-semibold tracking-[-.06em] tabular-nums">{time}</p><p className="mt-1 text-xs text-burgundy/60">{copy.timerLength}</p><div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => setTimerRunning((running) => !running)} className="btn btn-secondary btn-sm">{timerRunning ? copy.pauseTimer : seconds < 25 * 60 ? copy.resumeTimer : copy.startTimer}</button><button type="button" onClick={() => { setSeconds(25 * 60); setTimerRunning(false); }} className="btn btn-ghost btn-sm">{copy.resetTimer}</button></div><div className="mt-5 border-t border-blush-border pt-4"><p className="text-xs leading-5 text-burgundy/70">{copy.timerNote}</p></div></aside>
+            </div>
+          </section> : null}
+
+          {view === "notebook" ? <section className="mx-auto max-w-5xl">
+            <div className="max-w-3xl"><p className="eyebrow">{copy.notebookEyebrow}</p><h1 className="mt-3 text-3xl font-semibold tracking-[-.05em] sm:text-4xl">{copy.notebookTitle}</h1><p className="mt-3 text-sm leading-6 text-burgundy/70">{copy.notebookIntro}</p></div>
+            <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,.85fr)]">
+              <form className="rounded-2xl border border-blush-border bg-white p-5 sm:p-6" onSubmit={(event) => void submitNote(event)}><h2 className="text-lg font-semibold">{copy.addReminder}</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><label className="block text-sm font-medium">{copy.noteSubject}<select className="field mt-1" value={noteSubject} onChange={(event) => setNoteSubject(event.target.value)}>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="block text-sm font-medium">{copy.noteTopic}<select className="field mt-1" value={noteTopic} onChange={(event) => setNoteTopic(event.target.value)}>{(topicsBySubject[noteSubject] ?? []).map((topic) => <option key={topic.name} value={topic.name}>{topic.name}</option>)}</select></label></div><label className="mt-4 block text-sm font-medium">{copy.notePlaceholder}<textarea required maxLength={2000} className="field mt-1 min-h-36 resize-y font-normal" value={noteText} onChange={(event) => setNoteText(event.target.value)} /></label><div className="mt-2 flex items-center justify-between gap-3 text-xs text-burgundy/60"><span>{copy.noteLimit}</span><span>{noteText.length}/2000</span></div><button type="submit" disabled={!noteText.trim() || isBusy} className="btn btn-primary mt-5">{copy.addNote}</button></form>
+              <section className="rounded-2xl border border-blush-border bg-white p-5 sm:p-6" aria-labelledby="notes-heading"><div className="flex items-center justify-between gap-3"><h2 id="notes-heading" className="text-lg font-semibold">{copy.savedNotes}</h2><span className="rounded-lg bg-blush px-2.5 py-1 text-xs font-semibold">{notes.length}</span></div>{notes.length ? <ul className="mt-4 space-y-3">{notes.map((note) => <li key={note.id} className="rounded-xl border border-blush-border p-4"><div className="flex items-start justify-between gap-3"><p className="text-xs font-medium text-burgundy/60">{subjects.find((item) => item.id === note.subject)?.name ?? note.subject} · {note.topic}</p><button type="button" disabled={deletingNote === note.id} onClick={async () => { setDeletingNote(note.id); await runCloudAction(() => deleteStudyNote(user.uid, note.id)); setDeletingNote(null); }} className="text-xs font-medium text-burgundy/70 underline underline-offset-4">{copy.deleteNote}</button></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6">{note.text}</p><p className="mt-3 text-xs text-burgundy/50">{note.createdAt?.toDate().toLocaleDateString() ?? copy.dateLabel}</p></li>)}</ul> : <div className="mt-4 rounded-xl bg-blush p-5 text-sm leading-6 text-burgundy/70">{copy.emptyNotes}</div>}</section>
+            </div>
+          </section> : null}
+        </main>
+      </div>
+
+      <nav aria-label={copy.navLabel} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-blush-border bg-white px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">{navItems.map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)} className={`mobile-nav-item${view === item.id ? " mobile-nav-item--active" : ""}`}><NavIcon view={item.id} /><span>{item.label}</span></button>)}</nav>
     </div>
   );
 }
 
-function topicKey(subjectId: string, topic: string) {
-  const slug = topic.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `${subjectId}-${slug}`;
+function pageTitle(view: View) {
+  return navItems.find((item) => item.id === view)?.label ?? copy.brand;
+}
+
+function StatCard({ label, value, detail }: { label: string; value: string; detail: string }) {
+  return <article className="rounded-2xl border border-blush-border bg-white p-4 sm:p-5"><p className="text-xs font-medium text-burgundy/60">{label}</p><div className="mt-2 flex items-end justify-between gap-3"><span className="text-3xl font-semibold tracking-[-.05em] tabular-nums">{value}</span><span className="max-w-32 text-right text-xs leading-5 text-burgundy/60">{detail}</span></div></article>;
+}
+
+function ProgressDonut({ value }: { value: number }) {
+  const circumference = 2 * Math.PI * 16;
+  return <span className="relative flex size-12 items-center justify-center"><svg aria-hidden="true" viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90"><circle cx="20" cy="20" r="16" fill="none" stroke="rgb(93 2 42 / .12)" strokeWidth="3"/><circle cx="20" cy="20" r="16" fill="none" stroke="#5d022a" strokeWidth="3" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - value / 100)} strokeLinecap="round"/></svg><span className="text-[11px] font-semibold tabular-nums">{value}%</span></span>;
+}
+
+function QuickAction({ icon, label, detail, onClick }: { icon: "topic" | "practice" | "note"; label: string; detail: string; onClick: () => void }) {
+  return <button type="button" onClick={onClick} className="flex items-center gap-3 rounded-xl border border-blush-border p-3 text-left transition-colors hover:bg-blush"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-highlight"><NavIcon view={icon === "topic" ? "topics" : icon === "practice" ? "practice" : "notebook"} /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{label}</span><span className="mt-0.5 block text-xs text-burgundy/60">{detail}</span></span><span className="text-lg text-burgundy/50" aria-hidden="true">→</span></button>;
+}
+
+function NavIcon({ view }: { view: View }) {
+  const paths: Record<View, string> = {
+    dashboard: "M4 4h6v6H4zM14 4h6v4h-6zM14 12h6v8h-6zM4 14h6v6H4z",
+    topics: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+    practice: "M12 3v3m0 12v3m9-9h-3M6 12H3m15.36-6.36-2.12 2.12M7.76 16.24l-2.12 2.12m12.72 0-2.12-2.12M7.76 7.76 5.64 5.64M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
+    notebook: "M6 4h12a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 0v14m4-9h6m-6 4h6",
+  };
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[view]} /></svg>;
 }
 
 function GoogleMark() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="currentColor">
-      <path d="M21.35 12.23c0-.7-.06-1.36-.18-2H12v3.78h5.23a4.47 4.47 0 0 1-1.94 2.94v2.45h3.14c1.84-1.7 2.92-4.2 2.92-7.17ZM12 21.75c2.63 0 4.84-.87 6.45-2.35l-3.14-2.45c-.87.58-1.98.93-3.31.93-2.55 0-4.72-1.72-5.5-4.04H3.25v2.53A9.75 9.75 0 0 0 12 21.75Zm-5.5-7.91a5.86 5.86 0 0 1 0-3.68V7.63H3.25a9.75 9.75 0 0 0 0 8.75l3.25-2.54ZM12 6.12c1.43 0 2.72.49 3.74 1.47l2.8-2.8A9.32 9.32 0 0 0 12 2.25a9.75 9.75 0 0 0-8.75 5.38L6.5 10.17C7.28 7.84 9.45 6.12 12 6.12Z" />
-    </svg>
-  );
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d="M21.35 12.23c0-.7-.06-1.36-.18-2H12v3.78h5.23a4.47 4.47 0 0 1-1.94 2.94v2.45h3.14c1.84-1.7 2.92-4.2 2.92-7.17ZM12 21.75c2.63 0 4.84-.87 6.45-2.35l-3.14-2.45c-.87.58-1.98.93-3.31.93-2.55 0-4.72-1.72-5.5-4.04H3.25v2.53A9.75 9.75 0 0 0 12 21.75Zm-5.5-7.91a5.86 5.86 0 0 1 0-3.68V7.63H3.25a9.75 9.75 0 0 0 0 8.75l3.25-2.54ZM12 6.12c1.43 0 2.72.49 3.74 1.47l2.8-2.8A9.32 9.32 0 0 0 12 2.25a9.75 9.75 0 0 0-8.75 5.38L6.5 10.17C7.28 7.84 9.45 6.12 12 6.12Z" /></svg>;
+}
+
+function ArrowIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4" fill="none"><path d="M4 10h11M10 4l6 6-6 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }

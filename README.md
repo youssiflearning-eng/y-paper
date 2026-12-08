@@ -1,32 +1,30 @@
 # Y-Paper
 
-An IGCSE past-paper app, designed around “The Marking Desk”.
+An IGCSE revision workspace built with Next.js, React, TypeScript and Firebase.
 
 ## Local development
 
 ```bash
 npm install
+cp .env.example .env.local
 npm run dev
 ```
 
-## Firebase setup (Google sign-in + private cloud sync)
+## Firebase setup
 
-Y-Paper uses Firebase Authentication for Google sign-in only and Cloud Firestore for student data. Each account's documents are stored below `users/{uid}/...`; the included Firestore rules deny access to any other user's data. Since this data is stored in Firestore rather than only in browser storage, signing into the same Google account on another device loads that account's saved data.
+Y-Paper uses Google sign-in only. Firestore stores each student's profile, topic status, self-assessed practice marks and notebook notes under `users/{uid}/...`, with real-time listeners so the same Google account sees its work on other devices.
 
-1. Create a Firebase project and register a Web app.
-2. In **Authentication → Sign-in method**, enable **Google**. Add your local and production hostnames under **Authentication → Settings → Authorized domains**.
-3. Create a **Cloud Firestore** database. Publish the contents of [`firestore.rules`](./firestore.rules) in **Firestore Database → Rules**.
-4. Copy `.env.example` to `.env.local` and fill in the six web-app config values from **Project settings → Your apps → SDK setup and configuration**.
-5. Add those same six `NEXT_PUBLIC_FIREBASE_*` values to the Vercel project's Production, Preview, and Development environments, then redeploy.
+1. Enable **Google** under Firebase Authentication → Sign-in method.
+2. Add `y-paper.vercel.app` and `localhost` under Authentication → Settings → Authorized domains.
+3. Create a Cloud Firestore database and publish [`firestore.rules`](./firestore.rules) in Firestore Database → Rules.
+4. Copy the Firebase web config values to `.env.local` and the Vercel project's Production, Preview and Development environments.
 
-The web config values are public Firebase project identifiers, not server credentials. Never put a service-account key in the browser or commit `.env.local`.
+The web config values are public Firebase identifiers, not server credentials. Never put a service-account key in the browser or commit `.env.local`.
 
-### Data model
+## Current study desk
 
-- `users/{uid}` — profile and timestamps
-- `users/{uid}/attempts/{attemptId}` — answer history / recent marks
-- `users/{uid}/progress/{subject}` — per-topic progress
-- `users/{uid}/mistakes/{mistakeId}` — mistake notebook (reserved collection)
-- `users/{uid}/streak/current` — daily streak state (reserved document)
+- `/app` — Google sign-in, subject topic tracker, timed practice room with self-assessed sample marks, and a per-user synced mistake notebook.
+- `/` — public product home, subject links and sign-in entry.
+- `/privacy` and `/terms` — draft notices that still need the operator's contact and data-deletion process before wider public launch.
 
-The data helpers are in `src/lib/userData.ts`. Connect app actions to `recordAttempt` and `saveSubjectProgress`, then load the matching account's records with `getRecentAttempts` and `getSubjectProgress`. Firestore retains data until it is explicitly deleted; this app does not configure automatic expiry.
+The bundled topic counts and practice question are starter/sample data, not a complete official past-paper library. Add verified question-bank content before presenting it as official exam material.
