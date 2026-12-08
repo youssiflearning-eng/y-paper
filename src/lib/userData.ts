@@ -19,6 +19,14 @@ import { db } from "./firebase";
  * Per-user cloud data layer. All paths are nested under users/{uid};
  * firestore.rules enforces that only that signed-in UID can access them.
  */
+export type StudentPreferences = {
+  board: string;
+  subjects: string[];
+  examDates: Record<string, string>;
+  targetGrades: Record<string, string>;
+  setupComplete: true;
+};
+
 export type UserProfile = {
   displayName: string;
   email: string;
@@ -81,6 +89,16 @@ export async function ensureUserDoc(
   } else {
     await setDoc(ref, { lastActiveAt: serverTimestamp() }, { merge: true });
   }
+}
+
+export async function getStudentPreferences(uid: string): Promise<StudentPreferences | null> {
+  const snapshot = await getDoc(doc(requireDb(), "users", uid));
+  const preferences = snapshot.data()?.preferences as StudentPreferences | undefined;
+  return preferences?.setupComplete ? preferences : null;
+}
+
+export async function saveStudentPreferences(uid: string, preferences: StudentPreferences): Promise<void> {
+  await setDoc(doc(requireDb(), "users", uid), { preferences, lastActiveAt: serverTimestamp() }, { merge: true });
 }
 
 export async function recordAttempt(uid: string, attempt: AttemptInput): Promise<void> {

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { home, header, site } from "@/content";
 import { Logo } from "@/components/ui/Logo";
 import { SignInButton } from "@/components/auth/SignInButton";
+import { Reveal } from "@/components/ui/Reveal";
 
 export function HomeContent() {
   return (
@@ -23,7 +24,7 @@ export function HomeContent() {
 
       <main>
         <section className="wrap grid min-h-[640px] items-center gap-12 py-16 lg:grid-cols-[1.06fr_.94fr] lg:py-24">
-          <div className="max-w-2xl">
+          <Reveal className="max-w-2xl">
             <p className="eyebrow">{home.eyebrow}</p>
             <h1 className="mt-7 text-[clamp(3.5rem,8vw,6.7rem)] font-semibold leading-[.94] tracking-[-.065em] text-burgundy">
               {home.titleLead}<br /><span className="relative inline-block">{home.titleMark}<span className="absolute -bottom-1 left-0 h-3 w-full rounded-full bg-highlight" aria-hidden="true" /></span>
@@ -34,9 +35,9 @@ export function HomeContent() {
               <a href="#approach" className="btn btn-secondary">{home.secondaryCta}</a>
             </div>
             <p className="mt-5 flex items-center gap-2 text-sm text-burgundy/70"><CheckIcon />{home.trustLine}</p>
-          </div>
+          </Reveal>
 
-          <div className="relative mx-auto w-full max-w-[34rem]">
+          <Reveal delay={120} className="relative mx-auto w-full max-w-[34rem]">
             <div className="absolute -top-6 right-2 h-24 w-24 rounded-full border border-blush-border" aria-hidden="true" />
             <div className="relative overflow-hidden rounded-[28px] border border-blush-border bg-blush p-5 sm:p-7">
               <div className="flex items-center justify-between gap-4 border-b border-blush-border pb-4">
@@ -55,10 +56,10 @@ export function HomeContent() {
               <div className="mt-6 flex items-center justify-between border-t border-blush-border pt-4 text-xs text-burgundy/70"><span>{site.tagline}</span><span aria-hidden="true">01 — 03</span></div>
             </div>
             <span className="absolute -bottom-5 -left-3 rotate-[-5deg] rounded-md bg-white px-3 py-1 font-hand text-2xl text-burgundy">one step at a time</span>
-          </div>
+          </Reveal>
         </section>
 
-        <section id="approach" className="border-y border-blush-border bg-blush py-20 sm:py-24">
+        <Reveal><section id="approach" className="border-y border-blush-border bg-blush py-20 sm:py-24">
           <div className="wrap">
             <div className="max-w-2xl">
               <p className="eyebrow">{home.approachEyebrow}</p>
@@ -73,9 +74,9 @@ export function HomeContent() {
               </article>)}
             </div>
           </div>
-        </section>
+        </section></Reveal>
 
-        <section id="subjects" className="wrap py-20 sm:py-24">
+        <Reveal><section id="subjects" className="wrap py-20 sm:py-24">
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-2xl">
               <p className="eyebrow">{home.subjectsEyebrow}</p>
@@ -93,9 +94,27 @@ export function HomeContent() {
             </li>)}
           </ul>
           <p className="mt-7 text-sm text-burgundy/70">{home.boardLabel} {home.boards.map((board, index) => <span key={board}><strong className="font-medium text-burgundy">{board}</strong>{index < home.boards.length - 1 ? " · " : ""}</span>)}</p>
-        </section>
+        </section></Reveal>
 
-        <section id="sync" className="bg-burgundy py-16 text-white sm:py-20">
+        <Reveal><section id="personalise" className="border-y border-blush-border bg-blush py-20 sm:py-24">
+          <div className="wrap grid items-center gap-10 lg:grid-cols-[1fr_.9fr]">
+            <div className="max-w-2xl">
+              <p className="eyebrow">{home.setupEyebrow}</p>
+              <h2 className="section-title mt-4">{home.setupTitle}</h2>
+              <p className="mt-4 max-w-xl leading-7 text-burgundy/70">{home.setupIntro}</p>
+              <Link href={header.appLink.href} className="btn btn-primary mt-7">{home.setupCta}<ArrowIcon /></Link>
+            </div>
+            <div className="rounded-[24px] border border-blush-border bg-white p-5 sm:p-7" aria-label="Personal study desk settings preview">
+              <div className="flex items-center justify-between border-b border-blush-border pb-4"><span className="text-xs font-semibold uppercase tracking-[.12em] text-burgundy/60">Your setup</span><span className="chip">3 subjects</span></div>
+              <ul className="mt-2 divide-y divide-blush-border">
+                {home.setupBenefits.map((benefit, index) => <li key={benefit.label} className="flex items-center gap-4 py-4"><span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-highlight font-semibold">0{index + 1}</span><span><strong className="block text-sm">{benefit.label}</strong><span className="mt-1 block text-xs leading-5 text-burgundy/65">{benefit.detail}</span></span></li>)}
+              </ul>
+              <p className="mt-2 border-t border-blush-border pt-4 text-xs text-burgundy/60">Your preferences save to your private account.</p>
+            </div>
+          </div>
+        </section></Reveal>
+
+        <Reveal><section id="sync" className="bg-burgundy py-16 text-white sm:py-20">
           <div className="wrap grid items-center gap-8 md:grid-cols-[1fr_auto]">
             <div className="max-w-2xl">
               <p className="text-sm font-medium text-blush">{home.syncEyebrow}</p>
@@ -104,7 +123,7 @@ export function HomeContent() {
             </div>
             <Link href={header.appLink.href} className="btn btn-on-dark w-fit">{home.syncCta}<ArrowIcon /></Link>
           </div>
-        </section>
+        </section></Reveal>
       </main>
 
       <footer className="border-t border-blush-border bg-white">
