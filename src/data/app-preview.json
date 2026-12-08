@@ -1,0 +1,98 @@
+{
+  "student": {
+    "name": "Amal",
+    "year": "Year 11",
+    "streakDays": 5
+  },
+  "countdown": {
+    "event": "Mocks",
+    "days": 23,
+    "date": "12 January"
+  },
+  "continueCard": {
+    "subject": "Mathematics",
+    "paper": "Paper 4",
+    "question": "Question 12 of 40",
+    "progress": 68
+  },
+  "subjects": [
+    {
+      "id": "mathematics",
+      "name": "Mathematics",
+      "code": "0580",
+      "progress": 68,
+      "topicsDone": 17,
+      "topicsTotal": 24,
+      "questionsTotal": 186,
+      "next": "Circle theorems"
+    },
+    {
+      "id": "physics",
+      "name": "Physics",
+      "code": "0625",
+      "progress": 54,
+      "topicsDone": 12,
+      "topicsTotal": 22,
+      "questionsTotal": 164,
+      "next": "Forces and motion"
+    },
+    {
+      "id": "biology",
+      "name": "Biology",
+      "code": "0610",
+      "progress": 72,
+      "topicsDone": 18,
+      "topicsTotal": 25,
+      "questionsTotal": 171,
+      "next": "Enzymes"
+    }
+  ],
+  "recentMarks": [
+    { "label": "Mathematics · Paper 2", "score": 76, "date": "2 Dec" },
+    { "label": "Physics · Paper 4", "score": 84, "date": "29 Nov" },
+    { "label": "Biology · Paper 2", "score": 61, "date": "26 Nov" }
+  ],
+  "heatmap": [
+    0, 2, 1, 0, 3, 1, 0,
+    1, 3, 2, 2, 0, 1, 0,
+    2, 4, 3, 1, 2, 3, 0,
+    1, 2, 0, 3, 4, 2, 1
+  ],
+  "topics": {
+    "mathematics": [
+      { "name": "Simultaneous equations", "done": 24, "total": 24 },
+      { "name": "Quadratic graphs", "done": 15, "total": 19 },
+      { "name": "Circle theorems", "done": 8, "total": 22 },
+      { "name": "Vectors", "done": 4, "total": 17 },
+      { "name": "Tree diagrams", "done": 0, "total": 15 },
+      { "name": "Cumulative frequency", "done": 6, "total": 18 }
+    ],
+    "physics": [
+      { "name": "Forces and motion", "done": 18, "total": 26 },
+      { "name": "Energy transfers", "done": 12, "total": 21 },
+      { "name": "Series and parallel circuits", "done": 9, "total": 23 },
+      { "name": "Refraction of waves", "done": 7, "total": 16 },
+      { "name": "Specific heat capacity", "done": 3, "total": 14 },
+      { "name": "Moments", "done": 0, "total": 18 }
+    ],
+    "biology": [
+      { "name": "Cell structure", "done": 22, "total": 22 },
+      { "name": "Enzymes", "done": 14, "total": 19 },
+      { "name": "Photosynthesis", "done": 16, "total": 24 },
+      { "name": "Respiration", "done": 11, "total": 18 },
+      { "name": "Transport in plants", "done": 5, "total": 16 },
+      { "name": "Inheritance and variation", "done": 2, "total": 25 }
+    ]
+  },
+  "timed": {
+    "subject": "Mathematics",
+    "paper": "Paper 4",
+    "timeLeft": "24:35",
+    "questionNo": 12,
+    "questionTotal": 40,
+    "marks": 4,
+    "topic": "Simultaneous equations",
+    "question": "Solve the simultaneous equations. Give your answers to one decimal place. 3x + 2y = 19 and 5x − 2y = 11.",
+    "sampleAnswer": "x = 5.0, y = 2.0"
+  }
+}
