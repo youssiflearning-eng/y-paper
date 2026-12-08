@@ -11,14 +11,13 @@ export const DOCUMENT_TYPES = [
 ];
 export const EXAM_SESSIONS = ["feb-march", "may-june", "oct-nov"];
 const PERMITTED_RIGHTS_VALUES = ["user-provided", "licensed", "permission-link", "placeholder"];
-const VALID_FILE_ROOT = path.join(repositoryRoot, "content/files");
 
 function addError(errors, index, field, message) {
   errors.push({ row: index + 1, field, message });
 }
 
 /** Validate metadata only; never fetch external links or scrape exam-board sites. */
-export function validateManifest(manifest, { fileExists = fs.existsSync } = {}) {
+export function validateManifest(manifest) {
   const errors = [];
   const warnings = [];
   if (!Array.isArray(manifest)) {
@@ -65,9 +64,7 @@ export function validateManifest(manifest, { fileExists = fs.existsSync } = {}) 
         }
       }
       if (hasFile) {
-        const resolved = path.resolve(VALID_FILE_ROOT, file_path);
-        if (!resolved.startsWith(`${VALID_FILE_ROOT}${path.sep}`)) addError(errors, index, "file_path", "File path must stay inside content/files.");
-        else if (!fileExists(resolved)) addError(errors, index, "file_path", `File not found: ${file_path}`);
+        addError(errors, index, "file_path", "Y-Paper is link-only: paper files are not hosted or stored here. Provide an approved external source_url instead.");
       }
     }
 

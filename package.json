@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "test": "node --test scripts/*.test.mjs",
-    "content:validate": "node scripts/validate-content.mjs content/manifest.sample.json"
+    "content:validate": "node scripts/validate-content.mjs content/manifest.sample.json",
+    "content:publish": "node scripts/publish-external-links.mjs content/manifest.sample.json"
   },
   "dependencies": {
     "@fontsource-variable/caveat": "^5.3.1",

@@ -42,10 +42,10 @@ test("accepts an explicitly permitted external source without fetching it", () =
   assert.equal(result.records[0].source_url, record.source_url);
 });
 
-test("prevents file paths escaping the content file folder", () => {
-  const record = { ...sample[0], rights: "user-provided", placeholder: false, file_path: "../../private.pdf" };
+test("rejects local paper files because the catalogue is link-only", () => {
+  const record = { ...sample[0], rights: "user-provided", placeholder: false, file_path: "paper.pdf" };
   delete record.source_url;
-  const result = validateManifest([record], { fileExists: () => true });
+  const result = validateManifest([record]);
   assert.equal(result.valid, false);
-  assert.ok(result.errors.some((item) => item.field === "file_path"));
+  assert.ok(result.errors.some((item) => item.field === "file_path" && item.message.includes("link-only")));
 });

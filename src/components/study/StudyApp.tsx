@@ -9,6 +9,7 @@ import { authErrorCode, signInWithGoogle, signOutUser, useAuthSession } from "@/
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { Logo } from "@/components/ui/Logo";
 import { StudySetup, type StudentPreferences } from "@/components/study/StudySetup";
+import { PaperLibrary } from "@/components/study/PaperLibrary";
 import {
   addStudyNote,
   deleteStudyNote,
@@ -25,7 +26,7 @@ import {
   type TopicProgress,
 } from "@/lib/userData";
 
-type View = "dashboard" | "topics" | "practice" | "notebook";
+type View = "dashboard" | "papers" | "topics" | "practice" | "notebook";
 type Subject = (typeof catalog.subjects)[number];
 type Topic = { name: string };
 type CloudState = "connecting" | "ready" | "saving" | "error";
@@ -121,7 +122,7 @@ export function StudyApp() {
     const params = new URLSearchParams(window.location.search);
     const requestedView = params.get("view");
     const requestedSubject = params.get("subject");
-    if (requestedView === "topics" || requestedView === "practice" || requestedView === "notebook" || requestedView === "dashboard") setView(requestedView);
+    if (requestedView === "papers" || requestedView === "topics" || requestedView === "practice" || requestedView === "notebook" || requestedView === "dashboard") setView(requestedView);
     if (requestedSubject && subjects.some((subject) => subject.id === requestedSubject)) setTopicFilter(requestedSubject);
   }, []);
 
@@ -413,6 +414,8 @@ export function StudyApp() {
             </div>
           </section> : null}
 
+          {view === "papers" ? <PaperLibrary subjects={activeSubjects} /> : null}
+
           {view === "topics" ? <section>
             <div className="max-w-3xl"><p className="eyebrow">{copy.topicEyebrow}</p><h1 className="mt-3 text-3xl font-semibold tracking-[-.05em] sm:text-4xl">{copy.topicTitle}</h1><p className="mt-3 text-sm leading-6 text-burgundy/70">{copy.topicIntro}</p></div>
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -448,7 +451,7 @@ export function StudyApp() {
         </main>
       </div>
 
-      <nav aria-label={copy.navLabel} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-blush-border bg-white px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">{navItems.map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)} className={`mobile-nav-item${view === item.id ? " mobile-nav-item--active" : ""}`}><NavIcon view={item.id} /><span>{item.label}</span></button>)}</nav>
+      <nav aria-label={copy.navLabel} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-blush-border bg-white px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">{navItems.map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)} className={`mobile-nav-item${view === item.id ? " mobile-nav-item--active" : ""}`}><NavIcon view={item.id} /><span>{item.label}</span></button>)}</nav>
     </div>
   );
 }
@@ -473,6 +476,7 @@ function QuickAction({ icon, label, detail, onClick }: { icon: "topic" | "practi
 function NavIcon({ view }: { view: View }) {
   const paths: Record<View, string> = {
     dashboard: "M4 4h6v6H4zM14 4h6v4h-6zM14 12h6v8h-6zM4 14h6v6H4z",
+    papers: "M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 0v5h5M9 12h7M9 16h7",
     topics: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
     practice: "M12 3v3m0 12v3m9-9h-3M6 12H3m15.36-6.36-2.12 2.12M7.76 16.24l-2.12 2.12m12.72 0-2.12-2.12M7.76 7.76 5.64 5.64M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
     notebook: "M6 4h12a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 0v14m4-9h6m-6 4h6",

@@ -26,14 +26,16 @@ Firebase web config values are public identifiers, not server credentials. Never
 - `/` — compact public landing page with Google sign-in as its only product action, the Y-Paper SVG wordmark, reduced-motion-safe reveals and a small refractive-glass illustration.
 - `/app` — Google sign-in; first-login wizard for Cambridge IGCSE, subjects grouped by category, core/extended tier where applicable, exam session/year, optional target grades and dates, and an on-screen nudge preference. Existing users can edit subjects in the app.
 - Per-account dashboard, topic checklist/search, a small topic progress map, one clearly identified Mathematics demonstration question, self-awarded marks, and private notes.
+- An in-app past-paper list with subject/year/session/paper/document filters. It opens a supplied `source_url` in a new tab; PDFs remain hosted by the source provider. The current manifest has no real paper URLs yet.
 - Cambridge discovery catalogue lives in [`src/data/cambridge-subjects.json`](./src/data/cambridge-subjects.json). Catalogue entries do not imply that paper files or notes have been imported.
 
 ## Content manifest validation
 
-The validator checks Cambridge IGCSE hierarchy fields, subject codes, document types, rights declarations, URLs, and local file paths. It does not fetch URLs, scrape exam-board sites, upload files, or publish records.
+The content pipeline checks Cambridge IGCSE hierarchy fields, subject codes, document types, rights declarations and external URLs. It rejects local paper files, and never downloads or scrapes source sites. `content:publish` builds a small static index of approved `source_url` links for the app; it does not copy PDFs into the repo or a database. At the moment the sample manifest has placeholders only, so the published link index is empty.
 
 ```bash
 npm run content:validate
+npm run content:publish
 node scripts/validate-content.mjs content/manifest.sample.json --report content/validation-report.json
 npm test
 ```
