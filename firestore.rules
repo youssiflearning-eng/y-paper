@@ -1,0 +1,25 @@
+rules_version = '2';
+
+// Y-Paper — per-user data isolation.
+//
+// Every student signs in with Google and all of their data lives under
+// users/{uid}/... These rules mean a signed-in student can only ever
+// read and write their OWN subtree. Nobody can see or touch another
+// student's data, and the same account loads the same data on any
+// device. Everything else is denied by default.
+//
+// Paste this into: Firebase console → Firestore Database → Rules → Publish.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == userId;
+
+      match /{document=**} {
+        allow read, write: if request.auth != null
+          && request.auth.uid == userId;
+      }
+    }
+  }
+}

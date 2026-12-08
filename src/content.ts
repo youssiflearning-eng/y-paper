@@ -24,6 +24,15 @@ export const header = {
   waitlistLink: { label: "Join the waitlist", href: "#waitlist" },
 } as const;
 
+export const auth = {
+  signIn: "Sign in with Google",
+  signInShort: "Sign in",
+  signOut: "Sign out",
+  signedInAs: "Signed in as",
+  signingIn: "Signing in…",
+  error: "Sign-in didn't go through. Try again.",
+} as const;
+
 export const hero = {
   headlineLead: "Every IGCSE past paper, ",
   headlineMarked: "split by topic.",

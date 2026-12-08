@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { header, site } from "@/content";
 import { Logo } from "@/components/ui/Logo";
+import { SignInButton } from "@/components/auth/SignInButton";
 
 export function SiteHeader() {
   return (
@@ -33,6 +34,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="order-2 flex items-center gap-2 md:order-3">
+          <SignInButton />
           <Link
             href={header.previewLink.href}
             className="btn btn-ghost hidden btn-sm sm:inline-flex"
