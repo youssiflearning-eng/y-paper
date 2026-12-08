@@ -20,6 +20,8 @@ export const viewport: Viewport = {
 const noJsStyles = [
   ".scroll-reveal{opacity:1;transform:none}",
   ".answer-sweep::before{transform:scaleX(1) rotate(-1deg);animation:none}",
+  ".answer-write__text{clip-path:none;animation:none}",
+  ".answer-pencil{display:none}",
 ].join("");
 
 export default function RootLayout({
@@ -27,7 +29,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className="min-h-dvh bg-white text-burgundy">
+      <body className="min-h-dvh text-burgundy">
         {children}
         <noscript>
           <style dangerouslySetInnerHTML={{ __html: noJsStyles }} />

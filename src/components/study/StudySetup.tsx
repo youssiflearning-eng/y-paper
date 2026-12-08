@@ -1,7 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { useState, type FormEvent } from "react";
+import { Logo } from "@/components/ui/Logo";
 import { onboarding as copy } from "@/content";
 import catalog from "@/data/cambridge-subjects.json";
 import type { StudentPreferences } from "@/lib/userData";
@@ -95,11 +95,15 @@ export function StudySetup({
       <div className="setup-orbit setup-orbit--two" aria-hidden="true" />
       <section className="setup-card" aria-labelledby="setup-title">
         <header className="setup-brand-row">
-          <Image src="/brand/y-paper-logo.svg" width={142} height={34} alt="Y-Paper" priority />
+          <Logo className="setup-brand-logo" />
           {onCancel ? <button type="button" className="setup-cancel" onClick={onCancel}>{copy.cancel}</button> : <span className="setup-private">{copy.privateLabel}</span>}
         </header>
-        <div className="setup-progress" aria-label={`${copy.stepLabel} ${step} of 3`}>
-          {[1, 2, 3].map((number) => <span key={number} className={step >= number ? "setup-progress__active" : ""} />)}
+        <div className="setup-progress-row">
+          <div className="setup-progress" role="progressbar" aria-label={copy.setupProgress} aria-valuemin={1} aria-valuemax={3} aria-valuenow={step}>
+            {[1, 2, 3].map((number) => <span key={number} className={step >= number ? "setup-progress__active" : ""} />)}
+          </div>
+          <span className="setup-step-count">{copy.stepLabel} {step} <i>/ 3</i></span>
+          <SetupGlassDetail />
         </div>
         <form onSubmit={submit}>
           {saveError ? <p role="alert" className="mb-5 rounded-xl border border-blush-border bg-blush p-3 text-sm leading-6">{saveError}</p> : null}
@@ -108,6 +112,7 @@ export function StudySetup({
             <h1 id="setup-title" className="setup-title">{copy.firstTitle}</h1>
             <p className="setup-lede">{copy.firstIntro}</p>
             <div className="setup-board-level mt-5"><span><small>Board</small><strong>{copy.boardLabel}</strong></span><span><small>Level</small><strong>{copy.levelLabel}</strong></span></div>
+            <div className="setup-selection-summary" aria-live="polite"><span><i aria-hidden="true">✳</i><span><strong>{copy.selectionSummary}</strong><small>{copy.selectionTip}</small></span></span><strong>{selected.length} {selected.length === 1 ? "subject" : "subjects"} {copy.selectedSubjectCount}</strong></div>
             <fieldset className="mt-6">
               <legend className="setup-label">{copy.subjectSelectHint}</legend>
               <div className="setup-categories mt-3">
@@ -171,5 +176,30 @@ export function StudySetup({
         </form>
       </section>
     </main>
+  );
+}
+
+function SetupGlassDetail() {
+  return (
+    <svg className="setup-glass-detail" viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <clipPath id="setup-glass-clip"><circle cx="52" cy="52" r="39" /></clipPath>
+        <filter id="setup-glass-warp" x="0" y="0" width="120" height="120" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency=".018 .03" numOctaves="1" seed="7" result="water" />
+          <feDisplacementMap in="SourceGraphic" in2="water" scale="5" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </defs>
+      <g clipPath="url(#setup-glass-clip)">
+        <circle cx="52" cy="52" r="39" fill="#fff" fillOpacity=".08" />
+        <g filter="url(#setup-glass-warp)">
+          <path d="M12 42c18-13 38-13 58 0s35 13 52 0M12 53c18-13 38-13 58 0s35 13 52 0" fill="none" stroke="#5D022A" strokeOpacity=".42" strokeWidth="1.5" />
+          <path d="M12 47c18-13 38-13 58 0s35 13 52 0" fill="none" stroke="#fff" strokeOpacity=".92" strokeWidth="2" />
+        </g>
+        <path d="M27 25c7-7 16-11 27-12" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
+        <path d="M76 76c-6 8-14 13-24 15" fill="none" stroke="#5D022A" strokeOpacity=".6" strokeWidth="1.5" strokeLinecap="round" />
+      </g>
+      <circle cx="52" cy="52" r="39" fill="none" stroke="#fff" strokeWidth="2" />
+      <circle cx="52" cy="52" r="42" fill="none" stroke="#5D022A" strokeOpacity=".5" strokeWidth="1" />
+    </svg>
   );
 }

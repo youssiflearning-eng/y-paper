@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SignInButton } from "@/components/auth/SignInButton";
+import { LandingStickyBar } from "@/components/landing/LandingStickyBar";
 import { Logo } from "@/components/ui/Logo";
 import { Reveal } from "@/components/ui/Reveal";
 import { footer, home, site } from "@/content";
@@ -12,6 +13,7 @@ export function HomeContent() {
         <Link href="/" aria-label={`${site.name} home`} className="landing-brand"><Logo className="w-32" /></Link>
         <div className="landing-board-tag"><span aria-hidden="true" />{home.boardTag}</div>
       </header>
+      <LandingStickyBar />
 
       <section className="landing-hero" aria-labelledby="landing-title">
         <Reveal className="landing-copy">
@@ -57,36 +59,39 @@ function ElectricityWorkedExample() {
       <div className="worked-paper">
         <div className="worked-paper__heading">
           <div><span className="worked-paper__course">{home.exampleCourse}</span><h2>{home.exampleTopic}</h2></div>
-          <span className="worked-paper__marks">[2]</span>
+          <span className="worked-paper__marks">[3]</span>
         </div>
         <p className="worked-paper__question">{home.exampleQuestion}</p>
 
-        <div className="circuit-box">
-          <span className="circuit-box__label">{home.circuitLabel}</span>
-          <svg className="circuit-diagram" viewBox="0 0 480 150" role="img" aria-labelledby="circuit-title circuit-description">
-            <title id="circuit-title">Simple series circuit</title>
-            <desc id="circuit-description">A 6.0 volt cell connected in series to a 3.0 ohm resistor, with current I flowing clockwise.</desc>
-            <path d="M66 28H205M275 28H414V122H218M178 122H66V28" fill="none" stroke="#5D022A" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M205 28l10-7v14l10-14v14l10-14v14l10-7h30" fill="none" stroke="#5D022A" strokeWidth="3" strokeLinejoin="round" />
-            <path d="M184 106v32M205 113v18" stroke="#5D022A" strokeWidth="3" strokeLinecap="round" />
-            <path d="M112 28h42" stroke="#5D022A" strokeWidth="2" strokeLinecap="round" />
-            <path d="m146 21 9 7-9 7" fill="none" stroke="#5D022A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="126" y="17" fill="#5D022A" fontFamily="Inter Variable, sans-serif" fontSize="13">I</text>
-            <text x="175" y="151" fill="#5D022A" fontFamily="Inter Variable, sans-serif" fontSize="13">6.0 V</text>
-            <text x="214" y="58" fill="#5D022A" fontFamily="Inter Variable, sans-serif" fontSize="13">3.0 Ω</text>
-          </svg>
+        <div className="given-values">
+          <span className="given-values__label">{home.givenValuesLabel}</span>
+          <div className="given-values__grid">
+            <div className="given-value"><span>{home.voltageLabel}</span><strong>1.4 V</strong></div>
+            <div className="given-value"><span>{home.currentLabel}</span><strong>0.26 A</strong></div>
+          </div>
           <OpticalLens />
         </div>
 
         <div className="worked-solution" aria-label={home.solutionLabel}>
           <p className="worked-solution__label">{home.solutionLabel}</p>
-          <div className="solution-line"><span className="solution-step">1</span><span className="solution-hand">I = V ÷ R</span></div>
-          <div className="solution-line"><span className="solution-step">2</span><span className="solution-hand">I = 6.0 ÷ 3.0 = <span className="answer-sweep"><strong>2.0 A</strong></span></span></div>
+          <div className="solution-line"><span className="solution-step">1</span><span className="solution-hand">R = V ÷ I</span></div>
+          <div className="solution-line"><span className="solution-step">2</span><span className="solution-hand">R = 1.4 ÷ 0.26 ≈ <span className="answer-sweep"><span className="answer-write"><strong className="answer-write__text">5.4 Ω</strong><PencilIcon /></span></span></span></div>
         </div>
-        <div className="worked-paper__foot"><span>{home.exampleDisclaimer}</span><span className="worked-paper__hand">{home.handNote}</span></div>
+        <div className="worked-paper__foot"><span>{home.exampleDisclaimer} <a href={home.exampleSourceUrl} target="_blank" rel="noopener noreferrer">{home.sourceQuestionLink}</a> · <a href={home.examplePaperUrl} target="_blank" rel="noopener noreferrer">{home.sourcePaperLink}</a></span><span className="worked-paper__hand">{home.handNote}</span></div>
       </div>
       <div className="worked-card__edge" aria-hidden="true" />
     </div>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <svg className="answer-pencil" viewBox="0 0 50 14" aria-hidden="true">
+      <path d="M3 7 37 2l7 5-7 5L3 8Z" fill="#FEF0F0" stroke="#5D022A" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="m3 7-2 1 2 1" fill="#fff" stroke="#5D022A" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="m37 2 2-1 7 5-2 1" fill="none" stroke="#5D022A" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="m8 7 27-4" stroke="#5D022A" strokeOpacity=".55" strokeWidth=".8" />
+    </svg>
   );
 }
 
@@ -95,7 +100,7 @@ function OpticalLens() {
     <svg className="optical-lens" viewBox="0 0 164 164" aria-hidden="true">
       <defs>
         <clipPath id="lens-clip"><circle cx="71" cy="68" r="48" /></clipPath>
-        <filter id="lens-bend" x="10" y="5" width="122" height="122" colorInterpolationFilters="sRGB">
+        <filter id="lens-bend" x="0" y="0" width="164" height="164" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
           <feTurbulence type="fractalNoise" baseFrequency="0.016 0.026" numOctaves="1" seed="4" result="liquid" />
           <feDisplacementMap in="SourceGraphic" in2="liquid" scale="7" xChannelSelector="R" yChannelSelector="G" />
         </filter>
