@@ -205,7 +205,7 @@ export function StudyApp() {
             {signInBusy ? copy.syncConnecting : copy.signInCta}
           </button>
           {signInError ? <p className="mt-3 text-sm font-medium" role="alert">{copy.error}</p> : null}
-          <p className="mt-5 text-xs text-burgundy/70">{copy.signInBody}</p>
+          <p className="mt-5 text-xs text-burgundy/70">{copy.signInPrivacy}</p>
         </section>
       </main>
     );

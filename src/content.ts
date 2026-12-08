@@ -365,6 +365,7 @@ export const studyApp = {
   brand: "Y-Paper study space",
   signInTitle: "Your study desk, wherever you sign in.",
   signInBody: "Sign in with Google to save topic progress, practice marks and your mistake notebook to your private account. Your data follows you to your other devices.",
+  signInPrivacy: "Google sign-in only. Your saved study records are private to your account.",
   signInCta: "Continue with Google",
   signedIn: "Signed in",
   signOut: "Sign out",
