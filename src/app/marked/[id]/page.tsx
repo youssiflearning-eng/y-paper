@@ -27,12 +27,36 @@ function MarkedInner() {
   );
 
   const [onlyLost, setOnlyLost] = useState(false);
+  const fresh = !!record && Date.now() - record.createdAt < 15_000;
+  const [shownTotal, setShownTotal] = useState(0);
   const [open, setOpen] = useState<number[]>([]);
   const [tooNarrow, setTooNarrow] = useState(false);
 
   useEffect(() => {
     if (paper) setContinue({ paperId: paper.id, page });
   }, [paper, page, setContinue]);
+
+  // the score counts up as the corrections arrive, so the number is earned rather
+  // than just printed
+  useEffect(() => {
+    if (!record) return;
+    const total = record.result.total;
+    if (!fresh) {
+      setShownTotal(total);
+      return;
+    }
+    const began = performance.now();
+    const span = 720;
+    let frame = 0;
+    const tick = (now: number) => {
+      const done = Math.min(1, (now - began) / span);
+      const eased = 1 - Math.pow(1 - done, 3);
+      setShownTotal(Math.round(total * eased));
+      if (done < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [record, fresh]);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 900px)");
@@ -75,7 +99,7 @@ function MarkedInner() {
   const allOpen = open.length === result.rows.length;
 
   return (
-    <div className="mark-page">
+    <div className={`mark-page ${fresh ? "is-fresh" : ""}`}>
       <header className="ws-bar">
         <Link href="/dashboard" className="ws-bar__logo" aria-label="Dashboard">
           <Logo height={26} />
@@ -90,7 +114,7 @@ function MarkedInner() {
           Page {page} of {paper.pages} · marked {markedAt}
         </span>
         <div className="ws-bar__right">
-          <span className="credit-pill rim-surface" style={{ borderRadius: 999 }}>
+          <span key={creditsLeft} className="credit-pill rim-surface" style={{ borderRadius: 999 }}>
             <span className="dots dots--sm" aria-hidden>
               {[1, 2, 3, 4, 5].map((n) => (
                 <span key={n} className={`dot ${n <= creditsLeft ? "is-filled" : ""}`} />
@@ -177,6 +201,7 @@ function MarkedInner() {
               onlyLost={onlyLost}
               onToggleOnlyLost={() => setOnlyLost((v) => !v)}
               showSwitch
+              displayTotal={shownTotal}
             />
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 4 }}>
               <button

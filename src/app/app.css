@@ -2981,3 +2981,128 @@
   text-align: right;
   opacity: 0.7;
 }
+
+/* ===============================================================
+   The corrections arriving.
+   The page is opened by the marking request itself, so the reveal is
+   what tells a person it worked: the sheet settles, the page fills in,
+   the rail slides in, the score counts up, then each question lands.
+   =============================================================== */
+
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes reveal-right {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes reveal-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes score-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  65% {
+    transform: scale(1.07);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pill-drop {
+  0% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(3px) scale(0.95);
+  }
+  70% {
+    transform: translateY(-1px) scale(1.02);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* the number in the credit pill gives a small dip the moment it changes */
+.credit-pill {
+  animation: pill-drop 620ms var(--ease-out) both;
+}
+
+.mark-page .ws-bar {
+  animation: reveal-up 340ms var(--ease-out) both;
+}
+
+.mark-page .ws-pages {
+  animation: reveal-up 420ms var(--ease-out) 40ms both;
+}
+
+.mark-page .mp-paper-wrap {
+  animation: reveal-sheet 520ms var(--ease-out) 80ms both;
+}
+
+.mark-page .mp-rail {
+  animation: reveal-right 480ms var(--ease-out) 140ms both;
+}
+
+.mark-page .rail-head {
+  animation: reveal-up 420ms var(--ease-out) 220ms both;
+}
+
+.mark-page .rail-head__total {
+  animation: score-pop 560ms var(--ease-out) 300ms both;
+}
+
+.mark-page .mp-row {
+  animation: reveal-right 380ms var(--ease-out) both;
+}
+
+.mark-page .thumb {
+  animation: reveal-up 340ms var(--ease-out) both;
+}
+
+.mark-page .mp-phone-bar {
+  animation: reveal-up 380ms var(--ease-out) 160ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .credit-pill,
+  .mark-page .ws-bar,
+  .mark-page .ws-pages,
+  .mark-page .mp-paper-wrap,
+  .mark-page .mp-rail,
+  .mark-page .rail-head,
+  .mark-page .rail-head__total,
+  .mark-page .mp-row,
+  .mark-page .thumb,
+  .mark-page .mp-phone-bar {
+    animation: none;
+  }
+}

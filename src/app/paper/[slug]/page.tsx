@@ -365,8 +365,10 @@ function WorkspaceInner() {
         result: payload.result,
         createdAt: Date.now(),
       };
-      await addMarked(record);
+      void addMarked(record);
       saveInk(paper.id, page, strokes);
+      // let the bar reach the end and say so, then open the corrections on its own
+      await new Promise((done) => setTimeout(done, 560));
       router.push(`/marked/${record.id}`);
     } catch {
       setProgress(0);
@@ -725,7 +727,9 @@ function WorkspaceInner() {
                     </span>
                   </p>
                   <p className="waiting__text">
-                    {progress < 0.34
+                    {progress >= 0.98
+                      ? "Marked. Opening your corrections\u2026"
+                      : progress < 0.34
                       ? "Reading what you wrote on this page."
                       : progress < 0.62
                         ? "Opening this paper\u2019s own mark scheme."
