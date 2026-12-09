@@ -359,3 +359,38 @@ Then set the variables from sections 2.3, 5.1 and 5.2 on the Vercel project, and
 exists.
 
 The canonical address is `https://y-paper.vercel.app`.
+
+---
+
+## 11. The go-live checklist
+
+Six things are left, and they are in this order because each one depends on the
+one before it. Everything else is in the repository.
+
+| # | What | Where | Until it is done |
+|---|---|---|---|
+| 1 | **Auth**: enable the Google provider, add `y-paper.vercel.app` to the authorized domains | Firebase console → Authentication | Sign-in fails or bounces |
+| 2 | **Firestore**: create the database in production mode | Firebase console → Firestore | Nothing is stored |
+| 3 | **Storage**: get the bucket started | Firebase console → Storage | The paper cannot be uploaded |
+| 4 | **The rules**: publish `firestore.rules` and `storage.rules` | `npm run deploy:rules` | The browser cannot write, and the quota ledger is not protected |
+| 5 | **The service account**: `FIREBASE_SERVICE_ACCOUNT_JSON` on Vercel | `vercel env add …` (section 2.3) | The quota is empty and marking answers `503` |
+| 6 | **The model key**: `GEMINI_API_KEY` on Vercel | `vercel env add …` (section 5.1) | Marking answers "Y-Paper AI is busy" |
+| 7 | **The worker**: `WORKER_URL` and `WORKER_TOKEN` on Vercel, and the worker deployed | `fly deploy` (section 5.2) | The marks appear, but the annotated PDF never does |
+
+The order matters in one place only: the rules (4) must be published **after**
+the database (2) exists, and the service account (5) must exist before the
+quota chip or the marking route can do anything at all.
+
+Check each one like this:
+
+```bash
+# 5 — the service account reaches Firestore
+curl -s -o /dev/null -w '%{http_code}\n' https://y-paper.vercel.app/api/quota   # 401, not 503
+
+# 6 — the model answers
+# sign in, open a paper, write on it, press Mark this page
+```
+
+A `503` from `/api/quota` means the service account is missing. A `502` with
+"Y-Paper AI is busy" means the model key is missing or refused the key.
+
