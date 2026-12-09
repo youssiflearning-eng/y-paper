@@ -192,12 +192,6 @@ function WorkspaceInner() {
     bumpSave();
   };
 
-  const jumpTo = (n: number) => {
-    setPage(n);
-    setMode("idle");
-    pageRefs.current[n]?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
   const openConfirm = () => {
     if (mode === "marking") return;
     setMode("confirm");
@@ -392,32 +386,6 @@ function WorkspaceInner() {
       </header>
 
       <div className={`ws-body ${mode !== "idle" ? "has-panel" : ""}`}>
-        <nav className="ws-pages" aria-label="Jump to a page">
-          {pages.map((n) => {
-            const m = getMarked(paper.id, n);
-            const ratio = m ? m.result.total / Math.max(1, m.result.available) : null;
-            const touched = inkFor(n).length > 0;
-            return (
-              <button
-                key={n}
-                type="button"
-                className={`thumb ${page === n ? "is-active" : ""} ${touched ? "has-ink" : ""}`}
-                onClick={() => jumpTo(n)}
-                aria-label={`Go to page ${n}`}
-                aria-current={page === n}
-              >
-                {n}
-                <span className="thumb__lines" aria-hidden />
-                {m && (
-                  <span className={`thumb__chip ${ratio !== null && ratio < 0.5 ? "is-red" : ""}`}>
-                    {m.result.total}/{m.result.available}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
         <div className="ws-stage" ref={stageRef}>
           <div className="ws-stack" ref={stackRef} style={{ width: `min(${720 * PAPER_ZOOM[zoomIdx]}px, 100%)` }}>
             {pages.map((n) => {

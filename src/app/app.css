@@ -740,12 +740,12 @@
 .ws-body {
   flex: 1;
   display: grid;
-  grid-template-columns: 86px minmax(0, 1fr) 100px;
+  grid-template-columns: minmax(0, 1fr) 100px;
   min-height: 0;
 }
 
 .ws-body.has-panel {
-  grid-template-columns: 86px minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 320px;
 }
 
 .ws-body.is-marked {
@@ -828,7 +828,9 @@
   padding: 20px 24px 40px;
   display: flex;
   justify-content: center;
+  align-items: flex-start;
   scroll-behavior: smooth;
+  overscroll-behavior: contain;
 }
 
 /* every page of the paper, one under the other, on one scroll */
@@ -836,15 +838,18 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 22px;
+  gap: 18px;
   flex: none;
+  align-self: flex-start;
+  height: auto;
   max-width: 100%;
 }
 
 .ws-paper {
   position: relative;
   width: 100%;
-  height: fit-content;
+  flex: none;
+  height: auto;
   background: #fff;
   border: 1.5px solid var(--wash-12);
   border-radius: 4px;
@@ -2044,7 +2049,8 @@
 .pdfpage__canvas {
   display: block;
   width: 100%;
-  height: 100%;
+  /* the sheet is as tall as the page itself: no stretching, no squeezing */
+  height: auto;
 }
 
 .pdfpage__veil {
