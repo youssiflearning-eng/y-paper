@@ -477,6 +477,20 @@ export function StudyApp() {
 
   if (loading || dataOwner !== (user?.uid ?? "guest")) return <LoadingPanel label={copy.loading} />;
 
+  if (isFirebaseConfigured && !user) {
+    return <SignInGate busy={signInBusy} error={signInError ?? redirectError} onSignIn={async () => {
+      setSignInBusy(true);
+      setSignInError(null);
+      try {
+        await signInWithGoogle();
+      } catch (error) {
+        setSignInError(authErrorCode(error));
+      } finally {
+        setSignInBusy(false);
+      }
+    }} />;
+  }
+
   if (!isFirebaseConfigured && showSignIn && !user) {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-blush px-4 py-12">
@@ -759,6 +773,21 @@ function NavIcon({ view }: { view: View }) {
     tools: "M4 7h16M4 12h16M4 17h16M8 7v.01M16 12v.01M10 17v.01",
   };
   return <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[view]} /></svg>;
+}
+
+function SignInGate({ busy, error, onSignIn }: { busy: boolean; error: string | null; onSignIn: () => void }) {
+  return (
+    <main className="v3-gate">
+      <section className="v3-gate-card" aria-labelledby="gate-title" data-gate="">
+        <Link href="/" className="v3-gate-back">← Back to y-Paper</Link>
+        <p className="v3-kicker">CAMBRIDGE IGCSE</p>
+        <h1 id="gate-title">Sign in to open your study space.</h1>
+        <p className="v3-gate-copy">Sign in with Google to use y-Paper. Your subjects, plan, notes and progress stay with your account.</p>
+        <button type="button" className="v3-button v3-button--primary v3-button--large v3-gate-button" disabled={busy} onClick={onSignIn}><GoogleMark />{busy ? authCopy.signingIn : authCopy.signIn}</button>
+        {error ? <p role="alert" className="v3-gate-error">{authMessage(error)}</p> : null}
+      </section>
+    </main>
+  );
 }
 
 function GoogleMark() {

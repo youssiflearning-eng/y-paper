@@ -15,7 +15,7 @@ export const header = {
     { label: "Your study plan", href: "#personalise" },
     { label: "Your account", href: "#sync" },
   ],
-  appLink: { label: "Continue to Y-Paper", href: "/app" },
+  appLink: { label: "Sign in with Google", href: "/app" },
 } as const;
 
 export const auth = {
