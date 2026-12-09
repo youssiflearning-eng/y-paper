@@ -92,7 +92,7 @@ function aiTargets(): Target[] {
   const out: Target[] = [];
 
   // Gemini reads handwriting best, so its keys are tried first
-  for (const model of modelsFrom(process.env.MARKING_MODEL, ["gemini-2.5-flash"]).slice(0, 2)) {
+  for (const model of modelsFrom(process.env.MARKING_MODEL, ["gemini-2.5-flash", "gemini-2.0-flash"]).slice(0, 2)) {
     for (const key of keysOf(GOOGLE_KEYS)) out.push({ kind: "google", key, base: "", model });
   }
 
