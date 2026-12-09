@@ -18,6 +18,7 @@ import {
   type SessionId,
   type SubjectId,
 } from "@/lib/catalogue";
+import { paperUrl } from "@/lib/paperLinks";
 import { useStore } from "@/lib/store";
 
 const SESSION_NAMES: Record<SessionId, string> = { mj: "May/June", fm: "Feb/March", on: "Oct/Nov" };
@@ -198,9 +199,23 @@ function ChooseInner() {
                       : "Marking resumes after 00:00. You can still write."}
                   </span>
                 </div>
-                <button type="button" className="btn btn-solid" onClick={openPaper}>
-                  Open paper
-                </button>
+                <div className="selected-panel__actions">
+                  <button type="button" className="btn btn-solid" onClick={openPaper}>
+                    Write &amp; mark
+                  </button>
+                  {(() => {
+                    const url = paperUrl(selected);
+                    return url ? (
+                      <a className="btn btn-outline" href={url} target="_blank" rel="noopener noreferrer">
+                        Open the paper
+                      </a>
+                    ) : (
+                      <span className="selected-panel__nolink">
+                        The paper file is not linked for this session yet.
+                      </span>
+                    );
+                  })()}
+                </div>
               </>
             ) : (
               <p className="small muted">Choose a paper to see its pages and cost.</p>
@@ -210,7 +225,7 @@ function ChooseInner() {
 
         <p className="small muted" style={{ marginTop: 22 }}>
           {PAPERS.length} extended papers across Chemistry 0620, Biology 0610 and Physics 0625: Paper 2, Paper 4 and
-          Paper 6, every variant, every session from May/June 2026 back to Oct/Nov 2019.
+          Paper 6, every variant, every session from May/June 2026 back to October/November 2015.
         </p>
       </div>
     </AppShell>

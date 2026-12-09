@@ -10,6 +10,7 @@ import { EraserIcon, PenIcon, UndoIcon, ZoomIcon } from "@/components/icons";
 import { Logo } from "@/components/Logo";
 import { findPaperBySlug } from "@/lib/catalogue";
 import { strokesToPng } from "@/lib/renderInk";
+import { paperUrl } from "@/lib/paperLinks";
 import { answerHeight, questionsForPage } from "@/lib/questions";
 import { useStore, type MarkedRecord, type Stroke } from "@/lib/store";
 import type { MarkResult } from "@/lib/marking";
@@ -225,6 +226,16 @@ function WorkspaceInner() {
         <span className="ws-bar__name only-phone">
           {paper.code} · page {page}
         </span>
+        {paperUrl(paper) && (
+          <a
+            className="ws-bar__paper only-desktop"
+            href={paperUrl(paper) as string}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            The paper ↗
+          </a>
+        )}
         <span className="ws-bar__meta only-desktop">
           Page {page} of {paper.pages} ·{" "}
           {marked ? (

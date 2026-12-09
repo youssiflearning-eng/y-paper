@@ -112,3 +112,18 @@ to `/api/mark`, which calls Gemini with `MARKING_PROVIDER=gemini`. Without `GEMI
 the route answers `501 marking_not_configured`, the panel says so plainly, and **nothing is
 charged**. A credit is taken only after a real marked page comes back, so there is no refund
 button anywhere and no code path that returns credits by hand.
+
+## Real papers
+
+The catalogue is metadata, not content: 693 extended papers (Paper 2, 4 and 6, every variant,
+May/June 2026 back to October/November 2015, Chemistry 0620, Biology 0610, Physics 0625).
+
+Pointing a paper at its real file is one of two things:
+
+- an exact link in `src/lib/paperLinks.ts` (four Chemistry papers are already pointed at the
+  files in Drive), or
+- `NEXT_PUBLIC_PAPER_URL_TEMPLATE`, a pattern for whichever host you use, with tokens
+  `{syllabus}`, `{paper}`, `{variant}`, `{year}`, `{session}`, `{sessionCode}`, `{code}`.
+
+With neither, the button is drawn but disabled and says the file is not linked yet. The app
+never guesses a URL.

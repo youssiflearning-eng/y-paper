@@ -1697,3 +1697,36 @@
     border-bottom: none;
   }
 }
+
+/* the selected paper can open the real file, when one is linked */
+.selected-panel__actions {
+  display: grid;
+  gap: 8px;
+}
+
+.selected-panel__actions .btn {
+  width: 100%;
+}
+
+.selected-panel__nolink {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--indigo-60);
+}
+
+/* a quiet way out to the printed paper, in its own place in the bar */
+.ws-bar__paper {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--indigo-80);
+  text-decoration: none;
+  white-space: nowrap;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--wash-12);
+}
+
+.ws-bar__paper:hover {
+  color: var(--indigo);
+  border-color: var(--line-30);
+}

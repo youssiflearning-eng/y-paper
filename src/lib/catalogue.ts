@@ -91,8 +91,8 @@ export const SESSIONS: { id: SessionId; name: string; short: string }[] = [
 const SESSION_NAME = { mj: "May/June", fm: "Feb/March", on: "Oct/Nov" } as const;
 const SESSION_SHORT = { mj: "M/J", fm: "F/M", on: "O/N" } as const;
 
-/** The newest session the catalogue holds, then every session back to O/N 2019. */
-const YEARS = [2026, 2025, 2024, 2023, 2022, 2021, 2020];
+/** The newest session the catalogue holds, then every session back to M/J 2016. */
+const YEARS = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016];
 
 /** Newest first, in the order a student expects: M/J, F/M, then O/N of the year before. */
 function sessionOrder(): { id: SessionId; year: number }[] {
