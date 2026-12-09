@@ -69,10 +69,11 @@ function pdfs(rawHtml) {
     found.add(url);
   };
   // PMT wraps each file in its own viewer: /pdf-pages/?pdf=<url-encoded>
-  for (const m of html.matchAll(/pdf=([^"'&\s>]+)/gi)) add(m[1]);
-  // and some files are linked directly
-  for (const m of html.matchAll(/https:\/\/pmt\.physicsandmathstutor\.com\/[^"'\s<>]+?\.pdf/gi)) add(m[0]);
-  for (const m of html.matchAll(/\/download\/[^"'\s<>]+?\.pdf/gi)) add(m[0]);
+  for (const m of html.matchAll(/pdf=([^"'&]+)/gi)) add(m[1]);
+  // and some files are linked directly. PMT leaves the spaces in the href, so
+  // the match has to allow them: only a quote or an angle bracket ends a URL.
+  for (const m of html.matchAll(/https:\/\/pmt\.physicsandmathstutor\.com\/[^"'<>]+?\.pdf/gi)) add(m[0]);
+  for (const m of html.matchAll(/\/download\/[^"'<>]+?\.pdf/gi)) add(m[0]);
   return [...found];
 }
 
@@ -106,6 +107,7 @@ function slugFrom(url) {
   };
 }
 
+/** "ok" if the file answers, "gone" if the host says it is not there, "unknown" otherwise. */
 async function head(url) {
   try {
     let res = await fetch(url, {
@@ -122,10 +124,13 @@ async function head(url) {
         signal: AbortSignal.timeout(20_000),
       });
     }
+    if (res.status === 404 || res.status === 410) return "gone";
+    if (!res.ok && res.status !== 206) return "unknown";
     const type = res.headers.get("content-type") ?? "";
-    return res.ok && (type.includes("pdf") || type.includes("octet-stream") || type === "");
+    if (!type || type.includes("pdf") || type.includes("octet-stream")) return "ok";
+    return "unknown";
   } catch {
-    return false;
+    return "unknown";
   }
 }
 
@@ -217,6 +222,7 @@ async function main() {
 
   let verified = 0;
   let dropped = 0;
+  let unverified = 0;
   if (check) {
     const entries = [...table.entries()];
     const urls = [];
@@ -225,20 +231,23 @@ async function main() {
       if (v.ms) urls.push([v, "ms"]);
     }
     console.log(`checking ${urls.length} files…`);
-    await pool(urls, 10, async ([entry, key]) => {
+    await pool(urls, 8, async ([entry, key]) => {
       const url = entry[key];
       if (!url) return;
-      if (await head(url)) {
+      const state = await head(url);
+      if (state === "ok") {
         verified += 1;
-      } else {
+      } else if (state === "gone") {
         delete entry[key];
         dropped += 1;
+      } else {
+        unverified += 1;
       }
     });
     for (const [slug, entry] of [...table.entries()]) {
       if (!entry.qp) table.delete(slug);
     }
-    console.log(`verified ${verified}, dropped ${dropped}`);
+    console.log(`verified ${verified}, gone ${dropped}, unverifiable ${unverified}`);
   }
 
   const papers = {};
@@ -254,6 +263,7 @@ async function main() {
         source: "Physics & Maths Tutor — https://www.physicsandmathstutor.com",
         generatedAt: new Date().toISOString().slice(0, 10),
         verified,
+        unverified,
         count: Object.keys(papers).length,
         listing,
         papers,
