@@ -24,6 +24,9 @@ import {
   subscribeRecentAttempts,
   subscribeStudyNotes,
   subscribeTopicProgress,
+  cacheStudentPreferences,
+  clearCachedStudentPreferences,
+  readCachedStudentPreferences,
   type Attempt,
   type StudyNote,
   type StudyPlanItem,
@@ -47,7 +50,9 @@ function topicKey(subjectId: string, topic: string) {
 }
 
 function friendlyCloudError(error: unknown): CloudError {
-  const code = (error as { code?: string } | null)?.code ?? "";
+  const code = (error as { code?: string; message?: string } | null)?.code ?? "";
+  const message = (error as { message?: string } | null)?.message ?? "";
+  if (message === "profile-load-timeout") return "network";
   if (code === "permission-denied") return "permission";
   if (code === "not-found" || code === "failed-precondition") return "database";
   if (code === "unavailable" || code === "network-request-failed") return "network";
@@ -55,6 +60,7 @@ function friendlyCloudError(error: unknown): CloudError {
 }
 
 function authMessage(code: string) {
+  if (code === "auth/timeout") return "Sign-in is taking longer than expected. Check your connection and try again.";
   if (code === "auth/unauthorized-domain") return authCopy.unauthorizedDomain;
   if (code === "auth/popup-closed-by-user") return authCopy.closedError;
   if (code === "auth/popup-blocked") return authCopy.popupHelp;
@@ -97,12 +103,23 @@ function formatPlanDate(date: string) {
   return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
+function withTimeout<T>(promise: Promise<T>, milliseconds: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(message)), milliseconds);
+    promise.then(
+      (value) => { window.clearTimeout(timer); resolve(value); },
+      (error: unknown) => { window.clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
 export function StudyApp() {
   const { user, loading, redirectError } = useAuthSession();
   const [view, setView] = useState<View>("dashboard");
   const [topicFilter, setTopicFilter] = useState(subjects[0].id);
   const [preferences, setPreferences] = useState<StudentPreferences | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(false);
+  const [profileAttempt, setProfileAttempt] = useState(0);
   const [editingSetup, setEditingSetup] = useState(false);
   const [topicSearch, setTopicSearch] = useState("");
   const [topicProgress, setTopicProgress] = useState<TopicProgress[]>([]);
@@ -176,15 +193,27 @@ export function StudyApp() {
     }
 
     let active = true;
-    setSetupLoaded(false);
+    const cachedPreferences = readCachedStudentPreferences(user.uid);
+    if (cachedPreferences) {
+      setPreferences(cachedPreferences);
+      setSetupLoaded(true);
+    } else {
+      setSetupLoaded(false);
+    }
     const unsubscribers: Array<() => void> = [];
-    setCloudState("connecting");
+    setCloudState(cachedPreferences ? "ready" : "connecting");
     setActionError(false);
 
-    void ensureUserDoc(user.uid, { displayName: user.displayName, email: user.email, photoURL: user.photoURL })
+    void withTimeout(
+      ensureUserDoc(user.uid, { displayName: user.displayName, email: user.email, photoURL: user.photoURL }),
+      12_000,
+      "profile-load-timeout",
+    )
       .then((savedPreferences) => {
         if (!active) return;
         setPreferences(savedPreferences);
+        if (savedPreferences) cacheStudentPreferences(user.uid, savedPreferences);
+        else clearCachedStudentPreferences(user.uid);
         if (savedPreferences?.subjects.length) {
           setTopicFilter((current) => savedPreferences.subjects.includes(current) ? current : savedPreferences.subjects[0]);
           setNoteSubject((current) => savedPreferences.subjects.includes(current) ? current : savedPreferences.subjects[0]);
@@ -219,7 +248,7 @@ export function StudyApp() {
       active = false;
       unsubscribers.forEach((unsubscribe) => unsubscribe());
     };
-  }, [user]);
+  }, [user, profileAttempt]);
 
   useEffect(() => {
     const firstTopic = topicsBySubject[noteSubject]?.[0]?.name ?? "";
@@ -264,6 +293,7 @@ export function StudyApp() {
     const saved = await runCloudAction(() => saveStudentPreferences(user.uid, next), "Your Y-Paper preferences are saved.");
     if (saved) {
       setPreferences(next);
+      cacheStudentPreferences(user.uid, next);
       setTopicFilter(next.subjects[0]);
       setNoteSubject(next.subjects[0]);
       setEditingSetup(false);
@@ -374,7 +404,7 @@ export function StudyApp() {
   if (!setupLoaded) return <LoadingPanel label={copy.loading} />;
 
   if (!preferences || editingSetup) {
-    return <StudySetup subjects={subjects} initial={preferences} saving={cloudState === "saving"} saveError={cloudState === "error" ? cloudMessage : actionError ? copy.genericError : ""} onSave={(next) => void savePreferences(next)} onCancel={preferences ? () => setEditingSetup(false) : undefined} />;
+    return <StudySetup subjects={subjects} initial={preferences} saving={cloudState === "saving"} saveError={cloudState === "error" ? cloudMessage : actionError ? copy.genericError : ""} onSave={(next) => void savePreferences(next)} onRetry={() => setProfileAttempt((attempt) => attempt + 1)} onCancel={preferences ? () => setEditingSetup(false) : undefined} />;
   }
 
   return (
@@ -407,22 +437,25 @@ export function StudyApp() {
         </header>
 
         <main className="study-main mx-auto max-w-[1180px] px-4 py-6 sm:px-7 sm:py-8 lg:px-10">
-          {cloudState === "error" ? <section className="mb-6 flex items-start gap-3 rounded-2xl border border-blush-border bg-white p-4" role="alert"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-highlight font-semibold">!</span><div><h2 className="font-semibold">{copy.syncNeedsAttention}</h2><p className="mt-1 max-w-3xl text-sm leading-6 text-burgundy/70">{cloudMessage}</p></div></section> : null}
+          {cloudState === "error" ? <section className="mb-6 flex items-start gap-3 rounded-2xl border border-blush-border bg-white p-4" role="alert"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-highlight font-semibold">!</span><div><h2 className="font-semibold">{copy.syncNeedsAttention}</h2><p className="mt-1 max-w-3xl text-sm leading-6 text-burgundy/70">{cloudMessage}</p><button type="button" onClick={() => setProfileAttempt((attempt) => attempt + 1)} className="mt-2 text-sm font-semibold text-burgundy underline underline-offset-4">Retry sync</button></div></section> : null}
           {actionError ? <p role="alert" className="mb-4 text-sm font-medium">{copy.genericError}</p> : null}
           {saveNotice ? <p role="status" className="mb-4 text-sm font-semibold">{saveNotice}</p> : null}
 
           {view === "dashboard" ? <section>
-            <div className="dashboard-hero relative overflow-hidden rounded-[28px] bg-burgundy p-6 text-white sm:p-9">
-              <div className="relative z-10 max-w-2xl">
-                <p className="font-hand text-2xl text-blush">{copy.greeting}, {firstName}</p>
-                <p className="mt-2 text-xs text-blush/80">{copy.boardLabel} · {onboarding.sessions.find((session) => session.id === preferences.examSession)?.label} {preferences.examYear}</p>
-                <h1 className="mt-2 text-3xl font-semibold leading-tight tracking-[-.05em] sm:text-5xl">{copy.overviewTitle}</h1>
-                <p className="mt-3 max-w-lg text-sm leading-6 text-blush/90">{copy.overviewIntro}</p>
-                <button type="button" onClick={() => setView("practice")} className="btn btn-on-dark mt-6">{copy.continuePractice}<ArrowIcon /></button>
+            <div className="dashboard-hero relative overflow-hidden rounded-[28px] bg-white p-6 text-burgundy sm:p-9">
+              <div className="dashboard-hero-copy relative z-10">
+                <p className="font-hand text-2xl text-burgundy">{copy.greeting}, {firstName}</p>
+                <p className="mt-2 text-xs font-semibold uppercase tracking-[.13em] text-burgundy/55">{copy.boardLabel} · {onboarding.sessions.find((session) => session.id === preferences.examSession)?.label} {preferences.examYear}</p>
+                <h1 className="mt-3 text-3xl font-semibold leading-tight tracking-[-.055em] sm:text-5xl">{copy.overviewTitle}</h1>
+                <p className="mt-3 max-w-lg text-sm leading-6 text-burgundy/70">{copy.overviewIntro}</p>
+                <button type="button" onClick={() => setView("practice")} className="btn btn-primary mt-6">{copy.continuePractice}<ArrowIcon /></button>
               </div>
-              <div className="pointer-events-none absolute -right-10 -top-12 size-52 rounded-full border border-blush/20 sm:right-12 sm:top-[-5rem] sm:size-80" aria-hidden="true" />
-              <div className="pointer-events-none absolute right-5 top-8 hidden size-40 rounded-full border border-blush/20 sm:block" aria-hidden="true" />
-              <div className="absolute bottom-5 right-6 hidden text-right sm:block"><span className="font-hand text-5xl text-blush/90">{totalProgress}%</span><span className="mt-1 block text-xs text-blush/80">{copy.progressLabel}</span></div>
+              <div className="dashboard-progress-card" aria-label={`${totalProgress}% ${copy.progressLabel}`}>
+                <span className="dashboard-progress-value">{totalProgress}<small>%</small></span>
+                <span className="dashboard-progress-label">{copy.progressLabel}</span>
+                <span className="dashboard-progress-rule" aria-hidden="true"><i style={{ width: `${totalProgress}%` }} /></span>
+                <span className="dashboard-progress-foot">{completedCount} of {totalTopicCount} topics</span>
+              </div>
             </div>
 
             {preferences.remindersEnabled ? <p className="mt-4 rounded-xl border border-blush-border bg-white px-4 py-3 text-sm leading-6">{onboarding.reminderNudge}</p> : null}
@@ -537,7 +570,17 @@ export function StudyApp() {
 }
 
 function LoadingPanel({ label }: { label: string }) {
-  return <main className="study-loading" role="status" aria-live="polite"><span className="study-loading-mark" aria-hidden="true">Y</span><p>{label}</p><span className="study-loading-track" aria-hidden="true"><i /></span></main>;
+  return (
+    <main className="study-loading" role="status" aria-live="polite">
+      <section className="study-loading-card" aria-label={label}>
+        <div className="study-loading-brand"><span className="study-loading-mark" aria-hidden="true">Y</span><span>Y-PAPER <i>·</i> CAMBRIDGE IGCSE</span></div>
+        <div className="study-loading-copy"><p className="study-loading-kicker">YOUR STUDY SPACE</p><h1>Getting things ready.</h1><p>{label}</p></div>
+        <div className="study-loading-skeleton" aria-hidden="true"><i /><i /><i /></div>
+        <div className="study-loading-track" aria-hidden="true"><i /></div>
+        <p className="study-loading-foot">Connecting your private study data</p>
+      </section>
+    </main>
+  );
 }
 
 function pageTitle(view: View) {

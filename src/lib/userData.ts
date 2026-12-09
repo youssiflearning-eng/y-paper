@@ -86,6 +86,37 @@ function requireDb() {
   return db;
 }
 
+const PREFERENCES_CACHE_PREFIX = "y-paper:preferences:";
+
+/** A tiny per-account cache makes repeat visits usable before Firestore reconnects. */
+export function readCachedStudentPreferences(uid: string): StudentPreferences | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(`${PREFERENCES_CACHE_PREFIX}${uid}`);
+    return raw ? readStudentPreferences(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function cacheStudentPreferences(uid: string, preferences: StudentPreferences): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`${PREFERENCES_CACHE_PREFIX}${uid}`, JSON.stringify(preferences));
+  } catch {
+    // Storage may be disabled or full; cloud sync remains the source of truth.
+  }
+}
+
+export function clearCachedStudentPreferences(uid: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(`${PREFERENCES_CACHE_PREFIX}${uid}`);
+  } catch {
+    // Storage may be unavailable; ignore it.
+  }
+}
+
 export async function ensureUserDoc(
   uid: string,
   profile: { displayName?: string | null; email?: string | null; photoURL?: string | null },
@@ -100,7 +131,7 @@ export async function ensureUserDoc(
       photoURL: profile.photoURL ?? "",
       createdAt: serverTimestamp(),
       lastActiveAt: serverTimestamp(),
-    });
+    }, { merge: true });
     return null;
   }
   // The profile read also contains preferences: do not perform a second network round-trip

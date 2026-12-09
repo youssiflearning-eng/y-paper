@@ -36,25 +36,35 @@ export function useAuthSession(): AuthSession {
       return;
     }
 
+    const startupTimer = window.setTimeout(() => {
+      setRedirectError("auth/timeout");
+      setLoading(false);
+    }, 10_000);
     const unsubscribe = onAuthStateChanged(
       auth,
       (next) => {
+        window.clearTimeout(startupTimer);
         setUser(next);
-        if (next) setRedirectError(null);
+        setRedirectError((current) => next || current === "auth/timeout" ? null : current);
         setLoading(false);
       },
       (error) => {
+        window.clearTimeout(startupTimer);
         setRedirectError(authErrorCode(error));
         setLoading(false);
       },
     );
 
     void getRedirectResult(auth).catch((error: unknown) => {
+      window.clearTimeout(startupTimer);
       setRedirectError(authErrorCode(error));
       setLoading(false);
     });
 
-    return unsubscribe;
+    return () => {
+      window.clearTimeout(startupTimer);
+      unsubscribe();
+    };
   }, []);
 
   return { user, loading, redirectError };

@@ -26,6 +26,7 @@ export function StudySetup({
   saving = false,
   saveError = "",
   onSave,
+  onRetry,
   onCancel,
 }: {
   subjects: SetupSubject[];
@@ -33,6 +34,7 @@ export function StudySetup({
   saving?: boolean;
   saveError?: string;
   onSave: (preferences: StudentPreferences) => void;
+  onRetry?: () => void;
   onCancel?: () => void;
 }) {
   const [selected, setSelected] = useState<string[]>(initial?.subjects ?? []);
@@ -96,7 +98,7 @@ export function StudySetup({
             <div className="setup-quick-glass" aria-hidden="true"><SetupGlassDetail /></div>
           </div>
 
-          {saveError ? <p role="alert" className="setup-error">{saveError}</p> : null}
+          {saveError ? <div role="alert" className="setup-error"><p>{saveError}</p>{onRetry ? <button type="button" className="mt-2 text-sm font-semibold underline underline-offset-4" onClick={onRetry}>Retry connection</button> : null}</div> : null}
 
           <div className="setup-choice-row">
             <section className="setup-subject-choice" aria-labelledby="subject-choice-title">
