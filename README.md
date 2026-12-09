@@ -360,12 +360,40 @@ exists.
 
 The canonical address is `https://y-paper.vercel.app`.
 
+### 10.1 One dependency is pinned on purpose
+
+`package.json` carries an override:
+
+```json
+"overrides": { "jose": "^5.10.0" }
+```
+
+`firebase-admin` verifies the student's Firebase ID token with a JWKS client,
+that client asks for `jose`, and `jose@6` is published as an **ES module only**.
+The runtime Vercel runs cannot `require` an ES module, so the Admin SDK threw
+while a page was still loading it — and every page that reads a session, the
+landing page included, answered **500**. `jose@5` ships the same functions as
+CommonJS, so the version is pinned to it.
+
+Do not remove the override, and do not delete the `jose` entry from
+`package-lock.json`: `npm install` will put `jose@6` back and the site will go
+down again. `firebase-admin`'s auth module is also loaded on demand
+(`lib/firebase/server.ts`), so that a runtime which cannot load it costs a
+signed-out page rather than every page.
+
+If a deployment ever answers 500 again with a clean build, the fastest way to
+see why is a route that reports the runtime and answers JSON — never 500 — for
+example the one that was used to find this. It is not in the repository,
+because it has no business being public.
+
 ---
 
 ## 11. The go-live checklist
 
-Six things are left, and they are in this order because each one depends on the
-one before it. Everything else is in the repository.
+The site is deployed and serving at `https://y-paper.vercel.app` — the landing
+page, the picker, the workspace and the settings page all render. What is left
+are the secrets and the two console switches, in this order, because each one
+depends on the one before it.
 
 | # | What | Where | Until it is done |
 |---|---|---|---|
@@ -393,4 +421,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://y-paper.vercel.app/api/quota   
 
 A `503` from `/api/quota` means the service account is missing. A `502` with
 "Y-Paper AI is busy" means the model key is missing or refused the key.
+
+A variable added to Vercel does not apply to a deployment that already exists:
+**redeploy after step 5, 6 or 7.**
 

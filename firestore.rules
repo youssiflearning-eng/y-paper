@@ -26,7 +26,9 @@ service cloud.firestore {
         match /pages/{page} {
           allow read, write: if isOwner(uid);
 
-          // the ink itself, append only
+          // the ink itself: strokes the student wrote. They may be added,
+          // changed or taken back, because a stroke is corrected by writing
+          // over it, and a page is cleared by taking the strokes away.
           match /ops/{opId} {
             allow read, write: if isOwner(uid);
           }

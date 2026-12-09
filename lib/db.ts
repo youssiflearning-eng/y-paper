@@ -6,7 +6,7 @@ import { adminDb, isAdminConfigured } from './firebase/server';
  *
  *   users/{uid}                                        the student's record
  *   users/{uid}/papers/{paperId}                       a paper the student brought
- *   users/{uid}/papers/{paperId}/pages/{n}/ops/{opId}  ink, append only
+ *   users/{uid}/papers/{paperId}/pages/{n}/ops/{opId}  the ink itself
  *   users/{uid}/papers/{paperId}/pages/{n}/meta        the page's ink version
  *   users/{uid}/papers/{paperId}/marks/{runId}         a marking run
  *   users/{uid}/quotaClaims/{claimId}                   a page claim, live or refunded
