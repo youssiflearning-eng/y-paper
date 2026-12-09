@@ -5,6 +5,12 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell, RequireUser } from "@/components/AppShell";
 import { useStore } from "@/lib/store";
 
+type Probe = {
+  channels: number;
+  answered: number;
+  results: { channel: number; status: number; why: string; ms: number; answered: boolean }[];
+};
+
 type Status = {
   owner: string;
   owners: string[];
@@ -19,6 +25,8 @@ function AdminInner() {
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [probe, setProbe] = useState<Probe | null>(null);
+  const [probing, setProbing] = useState(false);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -44,6 +52,27 @@ function AdminInner() {
       setError("The panel could not be reached.");
     } finally {
       setBusy(false);
+    }
+  }, [getIdToken]);
+
+  const runProbe = useCallback(async () => {
+    setProbing(true);
+    const token = await getIdToken();
+    if (!token) {
+      setProbing(false);
+      return;
+    }
+    try {
+      const res = await fetch("/api/admin/probe", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      setProbe(res.ok ? ((await res.json()) as Probe) : null);
+    } catch {
+      setProbe(null);
+    } finally {
+      setProbing(false);
     }
   }, [getIdToken]);
 
@@ -135,6 +164,43 @@ function AdminInner() {
             </p>
           </section>
         </div>
+
+        <section className="admin__card liquid admin__probe">
+          <div className="admin__probe-head">
+            <div>
+              <p className="caps">Test y-Paper&rsquo;s AI</p>
+              <p className="admin__line">
+                Sends one pixel and one line to every channel in turn and reports what each one said. Nothing is
+                charged and no paper is used.
+              </p>
+            </div>
+            <button type="button" className="btn btn-solid" onClick={() => void runProbe()} disabled={probing}>
+              {probing ? "Testing…" : "Run the test"}
+            </button>
+          </div>
+
+          {probe && (
+            <>
+              <p className="admin__big">
+                {probe.answered} of {probe.channels} answered
+              </p>
+              <ul className="admin__probe-list">
+                {probe.results.map((r) => (
+                  <li key={r.channel} className={r.answered ? "is-ok" : "is-bad"}>
+                    <span>channel {r.channel}</span>
+                    <span>
+                      {r.status || "—"} · {r.why}
+                    </span>
+                    <span>{Math.round(r.ms / 100) / 10}s</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="admin__line small muted">
+                Send this list if marking still fails — it says which part broke without naming anything.
+              </p>
+            </>
+          )}
+        </section>
 
         {status && (
           <p className="admin__stamp">

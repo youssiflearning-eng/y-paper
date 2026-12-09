@@ -1,6 +1,21 @@
 import { NextResponse } from "next/server";
 import { bearer, resolveIdentity } from "@/lib/serverIdentity";
 import { charge, refund } from "@/lib/quota";
+import {
+  BUDGET_MS,
+  COOLED,
+  COOLDOWN_MS,
+  MAX_TRIES,
+  RATE_LIMIT,
+  RETRY_ON,
+  aiTargets,
+  answerText,
+  ask,
+  interleave,
+  reasonOf,
+  targetId,
+  type Target,
+} from "@/lib/ai";
 import type { MarkResult, MarkRow, MarkState } from "@/lib/marking";
 
 export const runtime = "nodejs";
@@ -41,185 +56,6 @@ let rotation = 0;
  * None of this reaches the browser: which service answers, which key, and which
  * model all stay on the server. The student only ever reads "y-Paper's AI".
  */
-type Target = {
-  kind: "google" | "compatible";
-  key: string;
-  base: string;
-  model: string;
-};
-
-function splitList(value: string | undefined): string[] {
-  if (!value) return [];
-  const out: string[] = [];
-  for (const part of value.split(/[\s,;]+/)) {
-    const v = part.trim();
-    if (v.length > 8) out.push(v);
-  }
-  return out;
-}
-
-function keysOf(names: string[]): string[] {
-  const out = new Set<string>();
-  for (const name of names) {
-    for (const key of splitList(process.env[name])) out.add(key);
-  }
-  return [...out];
-}
-
-const GOOGLE_KEYS = [
-  "GEMINI_API_KEYS",
-  "GEMINI_API_KEY",
-  "Gemini",
-  "GEMINI",
-  "GOOGLE_API_KEYS",
-  "GOOGLE_API_KEY",
-  "GOOGLE_GENERATIVE_AI_API_KEYS",
-  "GOOGLE_GENERATIVE_AI_API_KEY",
-  "MARKING_API_KEYS",
-  "MARKING_API_KEY",
-];
-
-const GROQ_KEYS = ["GROQ_API_KEYS", "GROQ_API_KEY", "groq", "GROQ"];
-const NIM_KEYS = ["NIM_API_KEYS", "NIM_API_KEY", "NIM", "nim", "NVIDIA_API_KEYS", "NVIDIA_API_KEY"];
-
-function modelsFrom(value: string | undefined, fallback: string[]): string[] {
-  const given = (value ?? "")
-    .split(/[\s,;]+/)
-    .map((v) => v.trim())
-    .filter(Boolean);
-  return given.length ? given : fallback;
-}
-
-function aiTargets(): Target[] {
-  const out: Target[] = [];
-
-  // Gemini reads handwriting best, so its keys are tried first
-  for (const model of modelsFrom(process.env.MARKING_MODEL, ["gemini-2.5-flash", "gemini-2.0-flash"]).slice(0, 2)) {
-    for (const key of keysOf(GOOGLE_KEYS)) out.push({ kind: "google", key, base: "", model });
-  }
-
-  const groqModels = modelsFrom(process.env.GROQ_MODEL, [
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "meta-llama/llama-4-maverick-17b-128e-instruct",
-  ]);
-  for (const model of groqModels.slice(0, 2)) {
-    for (const key of keysOf(GROQ_KEYS)) {
-      out.push({ kind: "compatible", key, base: "https://api.groq.com/openai/v1", model });
-    }
-  }
-
-  const nimModels = modelsFrom(process.env.NIM_MODEL, [
-    "meta/llama-3.2-90b-vision-instruct",
-    "microsoft/phi-3.5-vision-instruct",
-  ]);
-  for (const model of nimModels.slice(0, 2)) {
-    for (const key of keysOf(NIM_KEYS)) {
-      out.push({ kind: "compatible", key, base: "https://integrate.api.nvidia.com/v1", model });
-    }
-  }
-
-  return out;
-}
-
-/** Errors worth moving on from: quota, bad key, missing model, overload. */
-const RETRY_ON = new Set([400, 401, 403, 404, 408, 409, 429, 500, 502, 503, 504]);
-const RATE_LIMIT = new Set([429, 503]);
-
-/** a target that has just run out of quota is left alone for a minute */
-const COOLED = new Map<string, number>();
-const COOLDOWN_MS = 60_000;
-
-/** one page never waits on more than this many targets, or for longer than this
- *  (a target that is out of quota answers in a few hundred milliseconds, so a
- *  long list is cheap to walk; the budget is what stops a page hanging) */
-const MAX_TRIES = 12;
-const BUDGET_MS = 42_000;
-const TRY_MS = 20_000;
-
-function targetId(t: Target): string {
-  return `${t.kind}:${t.key}:${t.model}`;
-}
-
-/** One question to one target. Never throws. */
-async function ask(
-  t: Target,
-  prompt: string,
-  mime: string,
-  data: string,
-  plain = false,
-): Promise<{ status: number; body: string }> {
-  if (t.kind === "google") {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${t.model}:generateContent?key=${encodeURIComponent(t.key)}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.2,
-          ...(plain ? {} : { responseMimeType: "application/json" }),
-        },
-      }),
-      signal: AbortSignal.timeout(TRY_MS),
-    });
-    return { status: res.status, body: await res.text() };
-  }
-
-  const messages = [
-    {
-      role: "user",
-      content: [
-        { type: "text", text: prompt },
-        { type: "image_url", image_url: { url: `data:${mime};base64,${data}` } },
-      ],
-    },
-  ];
-
-  const send = async (strict: boolean) => {
-    const res = await fetch(`${t.base}/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${t.key}` },
-      body: JSON.stringify({
-        model: t.model,
-        temperature: 0.2,
-        ...(strict ? { response_format: { type: "json_object" } } : {}),
-        messages,
-      }),
-      signal: AbortSignal.timeout(TRY_MS),
-    });
-    return { status: res.status, body: await res.text() };
-  };
-
-  const first = await send(true);
-  // some models do not take a JSON mode flag; ask again plainly before moving on
-  if (first.status === 400) return send(false);
-  return first;
-}
-
-/** The JSON answer, whichever shape the service replied in. */
-function answerText(t: Target, body: string): string {
-  let payload: unknown;
-  try {
-    payload = JSON.parse(body);
-  } catch {
-    return "";
-  }
-  if (t.kind === "google") {
-    const p = payload as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    return p.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
-  }
-  const p = payload as { choices?: { message?: { content?: string | { text?: string }[] } }[] };
-  const content = p.choices?.[0]?.message?.content;
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) return content.map((part) => part?.text ?? "").join("");
-  return "";
-}
-
 function instruction(input: Incoming): string {
   const paper = input.paper ?? {};
   const questions = (input.questions ?? [])
@@ -229,7 +65,7 @@ function instruction(input: Incoming): string {
     })
     .join("\n\n");
 
-  const scheme = (input.markScheme ?? "").trim().slice(0, 20_000);
+  const scheme = (input.markScheme ?? "").trim().slice(0, 12_000);
 
   return [
     "You are a Cambridge IGCSE examiner marking one handwritten page.",
@@ -422,10 +258,12 @@ export async function POST(request: Request) {
   };
 
   // start somewhere different each time, so every key shares the load, then walk
-  // the list until one of them marks the page
+  // the list until one of them marks the page. The services are interleaved
+  // first, so one slow service cannot use up the whole budget before the next
+  // is even tried.
   const now = Date.now();
   const ready = targets.filter((t) => (COOLED.get(targetId(t)) ?? 0) <= now);
-  const pool = ready.length ? ready : targets;
+  const pool = interleave(ready.length ? ready : targets);
   const start = rotation++ % pool.length;
   const order = pool.map((_, i) => pool[(start + i) % pool.length]);
 
@@ -433,6 +271,7 @@ export async function POST(request: Request) {
   let lastStatus = 0;
   let answered = "";
   let tried = 0;
+  const attempts: string[] = [];
 
   for (const target of order) {
     if (tried >= MAX_TRIES || Date.now() > deadline) break;
@@ -442,11 +281,13 @@ export async function POST(request: Request) {
     try {
       reply = await ask(target, instruction(input), mime, data);
     } catch {
+      attempts.push("timeout");
       lastStatus = 0;
       continue;
     }
 
     if (reply.status < 200 || reply.status >= 300) {
+      attempts.push(`${reply.status} ${reasonOf(reply.status, reply.body)}`.trim());
       lastStatus = reply.status;
       if (RATE_LIMIT.has(reply.status)) COOLED.set(targetId(target), Date.now() + COOLDOWN_MS);
       console.error(`marking: attempt ${tried} answered ${reply.status}`);
@@ -467,6 +308,7 @@ export async function POST(request: Request) {
     }
     if (!text.trim()) {
       // answered, but with nothing usable: the next key may do better
+      attempts.push(`${reply.status} empty`);
       lastStatus = 0;
       continue;
     }
@@ -484,6 +326,7 @@ export async function POST(request: Request) {
         message: quota
           ? "y-Paper's AI is busy right now. Nothing was charged — press Mark again in a moment."
           : "y-Paper's AI did not answer. Nothing was charged.",
+        attempts: attempts.slice(0, 12),
       },
       { status: 502 },
     );

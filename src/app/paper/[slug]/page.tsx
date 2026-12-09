@@ -301,6 +301,7 @@ function WorkspaceInner() {
         error?: string;
         message?: string;
         credits?: number | "unlimited";
+        attempts?: string[];
       };
 
       if (!response.ok || !payload.result) {
@@ -315,7 +316,9 @@ function WorkspaceInner() {
                   ? "Marking could not confirm your account"
                   : "That did not work",
           text: payload.message ?? "The page was not marked. Nothing was charged, and your writing is safe.",
-          detail: `${response.status} · ${payload.error ?? "unknown"}`,
+          detail: `${response.status} · ${payload.error ?? "unknown"}${
+            payload.attempts?.length ? ` · ${payload.attempts.join(" | ")}` : ""
+          }`,
           retryable: !["marking_not_configured", "no_credits"].includes(payload.error ?? ""),
         });
         setMode("failed");
