@@ -56,14 +56,21 @@ async function get(url) {
 /** Every PDF address on a listing page, decoded, de-duplicated. */
 function pdfs(html) {
   const found = new Set();
+  const add = (raw) => {
+    let url = raw.replace(/&amp;/g, "&").trim();
+    try {
+      url = decodeURIComponent(url);
+    } catch {}
+    if (!/\.pdf$/i.test(url)) return;
+    if (url.startsWith("/")) url = `https://pmt.physicsandmathstutor.com${url}`;
+    if (!/^https:\/\//i.test(url)) return;
+    found.add(url);
+  };
   // PMT wraps each file in its own viewer: /pdf-pages/?pdf=<url-encoded>
-  for (const m of html.matchAll(/pdf=https%3A%2F%2Fpmt\.physicsandmathstutor\.com%2F[^"'&\s>]+?\.pdf/gi)) {
-    found.add(decodeURIComponent(m[0].slice(4)).replace(/&amp;/g, "&"));
-  }
-  // some pages link the file directly
-  for (const m of html.matchAll(/https:\/\/pmt\.physicsandmathstutor\.com\/[^"'\s<>]+?\.pdf/gi)) {
-    found.add(m[0].replace(/&amp;/g, "&"));
-  }
+  for (const m of html.matchAll(/pdf=([^"'&\s>]+)/gi)) add(m[1]);
+  // and some files are linked directly
+  for (const m of html.matchAll(/https:\/\/pmt\.physicsandmathstutor\.com\/[^"'\s<>]+?\.pdf/gi)) add(m[0]);
+  for (const m of html.matchAll(/\/download\/[^"'\s<>]+?\.pdf/gi)) add(m[0]);
   return [...found];
 }
 
@@ -151,12 +158,13 @@ async function main() {
       for (const url of candidates) {
         try {
           const res = await get(url);
-          if (res.ok) {
-            html = await res.text();
+          const body = res.ok ? await res.text() : "";
+          console.log(`try ${res.status} ${body.length}b ${url}`);
+          if (res.ok && body.length > 5000) {
+            html = body;
             used = url;
             break;
           }
-          console.log(`miss ${res.status} ${url}`);
         } catch (err) {
           networkFailures += 1;
           console.log(`miss ${err.message} ${url}`);
@@ -173,7 +181,11 @@ async function main() {
         continue;
       }
 
+      const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) ?? [, ""])[1].trim().slice(0, 90);
       const files = pdfs(html);
+      console.log(
+        `${subject.key} p${paper}: ${html.length}b title="${title}" pdfs=${files.length} download=${html.includes("/download/")}`,
+      );
       let kept = 0;
       for (const url of files) {
         const parsed = slugFrom(url);
