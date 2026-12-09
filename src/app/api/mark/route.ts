@@ -7,6 +7,7 @@ import {
   COOLDOWN_MS,
   MAX_TRIES,
   RATE_LIMIT,
+  FASTEST,
   aiTargets,
   hasKeys,
   answerText,
@@ -90,6 +91,7 @@ function instruction(input: Incoming): string {
     'Set state to "full" when all marks are earned, "lost" when some are, "zero" when the answer is present but earns nothing, "differs" when the answer contradicts the mark scheme in a way that costs the mark (for example the wrong form or the wrong direction), and "unmarked" when there is no writing at all.',
     "Never invent writing the student did not do. If the image is unclear for a question, say so in the tip and use state \"lost\" with the marks you can defend.",
     "",
+    "Keep every field short: \"why\" at most 12 words, \"costYou\" at most 10, \"tip\" at most 15, \"yourAnswer\" at most 20, and \"model\" at most two sentences. Short answers are marked and shown faster, and nothing is gained by long ones.",
     "Reply with JSON only, in this shape:",
     '{"rows":[{"number":1,"marks":3,"question":"the printed question, briefly","awarded":2,"state":"lost","yourAnswer":"what they wrote, briefly","schemeSays":"the scheme line that earned or lost the mark","why":"one sentence on the decision","costYou":"what the lost mark cost, empty when full","model":"the model answer, one or two sentences","tip":"one line of advice","points":[{"text":"mark scheme point","awarded":true}]}]}',
   ].join("\n");
@@ -313,33 +315,45 @@ export async function POST(request: Request) {
     return text;
   };
 
-  // The first two targets are asked at the same time and the first usable
-  // answer wins, so one slow service never holds the page. Everything after
-  // them is asked in turn while there is budget left.
+  /** resolves with the first usable answer of a batch; the rest are left to finish */
+  const firstAnswer = (targets: Target[]) =>
+    new Promise<{ text: string; target: Target } | null>((resolve) => {
+      if (!targets.length) {
+        resolve(null);
+        return;
+      }
+      let left = targets.length;
+      for (const target of targets) {
+        void attempt(target).then((text) => {
+          if (text) {
+            resolve({ text, target });
+            return;
+          }
+          left -= 1;
+          if (left === 0) resolve(null);
+        });
+      }
+    });
+
+  const wait = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
+
+  // Asked in widening waves, three and a half seconds apart: two channels, then
+  // two more, then two more. The moment any of them answers the page, that
+  // answer is used and the page is not held for the others.
   let answered = "";
   let lastStatus = 0;
+  const inFlight: Promise<{ text: string; target: Target } | null>[] = [];
 
-  const pair = order.slice(0, 2);
-  if (pair.length === 2) {
-    const raced = await Promise.all(pair.map(attempt));
-    const won = raced.find((text): text is string => Boolean(text));
-    if (won) answered = won;
-  } else if (pair.length === 1) {
-    answered = (await attempt(pair[0])) ?? "";
-  }
-
-  if (answered) {
-    lastStatus = 200;
-  } else {
-    for (const target of order.slice(2)) {
-      if (Date.now() > deadline) break;
-      if (attempts.length >= MAX_TRIES) break;
-      const text = await attempt(target);
-      if (text) {
-        answered = text;
-        lastStatus = 200;
-        break;
-      }
+  for (let at = 0; at < order.length; at += 2) {
+    if (Date.now() > deadline) break;
+    inFlight.push(firstAnswer(order.slice(at, at + 2)));
+    const won = await Promise.race([...inFlight, wait(3_500)]);
+    if (won) {
+      answered = won.text;
+      lastStatus = 200;
+      // remember the model that answered, and ask it first next time
+      FASTEST.set(`${won.target.kind}:${won.target.base}`, won.target.model);
+      break;
     }
   }
 

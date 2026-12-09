@@ -197,6 +197,11 @@ export async function aiTargets(): Promise<Target[]> {
       // the alias a service keeps pointing at its current flash model
       wanted.push("gemini-flash-latest");
     }
+    const fastest = FASTEST.get(`${service.kind}:${service.base}`);
+    if (fastest && wanted.includes(fastest)) {
+      wanted.splice(wanted.indexOf(fastest), 1);
+      wanted.unshift(fastest);
+    }
     for (const model of wanted.slice(0, 3)) {
       for (const key of service.keys) {
         out.push({ kind: service.kind, key, base: service.base, model });
@@ -210,6 +215,9 @@ export async function aiTargets(): Promise<Target[]> {
 export const RETRY_ON = new Set([400, 401, 403, 404, 405, 408, 409, 410, 413, 415, 422, 429, 500, 502, 503, 504]);
 export const RATE_LIMIT = new Set([429, 503]);
 
+/** the model that answered fastest last time, per service: asked first next time */
+export const FASTEST = new Map<string, string>();
+
 /** a target that has just run out of quota is left alone for a minute */
 export const COOLED = new Map<string, number>();
 export const COOLDOWN_MS = 60_000;
@@ -218,8 +226,8 @@ export const COOLDOWN_MS = 60_000;
  *  (a target that is out of quota answers in a few hundred milliseconds, so a
  *  long list is cheap to walk; the budget is what stops a page hanging) */
 export const MAX_TRIES = 12;
-export const BUDGET_MS = 52_000;
-export const TRY_MS = 15_000;
+export const BUDGET_MS = 55_000;
+export const TRY_MS = 12_000;
 
 /** Gemini, Groq, NIM, Gemini, Groq, NIM... so every service gets an early turn. */
 export function interleave(targets: Target[]): Target[] {
@@ -264,7 +272,7 @@ export async function ask(
           },
         ],
         generationConfig: {
-          temperature: 0.2,
+          temperature: 0,
           maxOutputTokens: 4096,
           ...(plain ? {} : { responseMimeType: "application/json" }),
           ...(/^gemini-2\.5/.test(t.model) && !plain ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
@@ -278,7 +286,7 @@ export async function ask(
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 4096 },
+          generationConfig: { temperature: 0, maxOutputTokens: 4096 },
         }),
         signal: AbortSignal.timeout(TRY_MS),
       });
@@ -303,7 +311,10 @@ export async function ask(
       headers: { "content-type": "application/json", authorization: `Bearer ${t.key}` },
       body: JSON.stringify({
         model: t.model,
-        temperature: 0.2,
+        temperature: 0,
+        // a reasoning model left to think takes ten seconds to say six words;
+        // marking is not a puzzle, so it is asked to answer, not to ponder
+        ...(/gpt-oss|qwen3|qwen-3|deepseek|nemotron|reason/i.test(t.model) ? { reasoning_effort: "low" } : {}),
         ...(strict ? { response_format: { type: "json_object" } } : {}),
         messages,
       }),
