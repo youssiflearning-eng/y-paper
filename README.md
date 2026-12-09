@@ -76,3 +76,39 @@ behind the glass to bend.
 
 The wordmark is the original file, keyed to transparency and recoloured — not retraced.
 The favicon is the handwritten "y" in indigo on mint.
+
+## Accounts, cloud saving and marking
+
+Sign-in is real Google sign-in through Firebase. Everything a person does is stored in
+Firestore under their own document, so it follows them between devices and nobody else can
+read it:
+
+```
+users/{uid}                 name, email, photo, credits {remaining, resetAt}, ledger, last page
+users/{uid}/ink/{paper}     the strokes of one page, written after a 600ms idle
+users/{uid}/marked/{paper}  the marked result of one page, written once
+```
+
+`firestore.rules` in this repo is the rule set: a signed-in person may read and write only
+their own uid. Deploy it with `firebase deploy --only firestore:rules`, or paste it into
+**Firestore Database → Rules**. The browser keeps a persistent cache, so writing works
+offline and syncs when the connection returns.
+
+Three things have to be true in the Firebase console for sign-in to work in production:
+
+1. **Authentication → Sign-in method → Google** is enabled.
+2. **Authentication → Settings → Authorised domains** contains `y-paper.vercel.app`
+   (and `localhost` for development).
+3. **Firestore Database** exists in the project, with the rules above.
+
+The web config is public by design and lives in `NEXT_PUBLIC_FIREBASE_*`
+(see `.env.example`).
+
+### Marking is real or it says so
+
+There is no local marking engine in this build. Pressing **Mark** posts the student's
+handwriting (rendered from the stroke data) plus the question text and mark scheme points
+to `/api/mark`, which calls Gemini with `MARKING_PROVIDER=gemini`. Without `GEMINI_API_KEY`
+the route answers `501 marking_not_configured`, the panel says so plainly, and **nothing is
+charged**. A credit is taken only after a real marked page comes back, so there is no refund
+button anywhere and no code path that returns credits by hand.

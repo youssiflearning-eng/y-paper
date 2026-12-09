@@ -1,6 +1,26 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut as fbSignOut,
+  type User as FirebaseUser,
+} from "firebase/auth";
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  type Unsubscribe,
+} from "firebase/firestore";
+import { firebaseConfigured, getDb, getFbAuth } from "./firebase";
 import type { MarkResult } from "./marking";
 
 export type Stroke = {
@@ -8,8 +28,6 @@ export type Stroke = {
   w: number;
   points: { x: number; y: number; p: number }[];
 };
-
-export type SavedPage = { strokes: Stroke[]; updatedAt: number };
 
 export type MarkedRecord = {
   id: string;
@@ -21,7 +39,7 @@ export type MarkedRecord = {
 
 export type LedgerRow = { id: string; at: number; label: string; delta: number };
 
-export type User = { name: string; email: string };
+export type User = { name: string; email: string; photoURL: string | null };
 
 type Credits = { remaining: number; resetAt: number; ledger: LedgerRow[] };
 
@@ -30,21 +48,25 @@ type ContinueRef = { paperId: string; page: number; at: number } | null;
 type Store = {
   ready: boolean;
   user: User | null;
-  signIn: () => void;
-  signOut: () => void;
+  uid: string | null;
+  configured: boolean;
+  authError: string | null;
+  cloudError: string | null;
+  signIn: () => Promise<boolean>;
+  signOut: () => Promise<void>;
   credits: Credits;
   creditsLeft: number;
   nextResetAt: number;
   resetLabel: string;
   countdownLabel: string;
-  spendCredit: (label: string) => boolean;
-  refundCredit: (label: string) => void;
-  ink: Record<string, SavedPage>;
+  spendCredit: (label: string) => Promise<boolean>;
+  ink: Record<string, Stroke[]>;
   getInk: (paperId: string, page: number) => Stroke[];
   saveInk: (paperId: string, page: number, strokes: Stroke[]) => void;
+  inkSaving: boolean;
   marked: MarkedRecord[];
   getMarked: (paperId: string, page: number) => MarkedRecord | undefined;
-  addMarked: (record: MarkedRecord) => void;
+  addMarked: (record: MarkedRecord) => Promise<void>;
   continueReading: ContinueRef;
   setContinue: (ref: { paperId: string; page: number }) => void;
   sessionSeen: boolean;
@@ -53,204 +75,324 @@ type Store = {
 
 const Ctx = createContext<Store | null>(null);
 
-const KEYS = {
-  user: "ypaper.user.v1",
-  credits: "ypaper.credits.v1",
-  ink: "ypaper.ink.v1",
-  marked: "ypaper.marked.v1",
-  cont: "ypaper.continue.v1",
-  seen: "ypaper.session.v1",
-};
-
 const DAILY = 5;
+const pageKey = (paperId: string, page: number) => `${paperId}__${page}`;
 
 function midnightAfter(now = new Date()): number {
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
-  return d.getTime();
-}
-
-function read<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function write(key: string, value: unknown) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* storage full or blocked: the page still works for this visit */
-  }
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0).getTime();
 }
 
 function freshCredits(resetAt = midnightAfter()): Credits {
   return {
     remaining: DAILY,
     resetAt,
-    ledger: [
-      {
-        id: `fresh-${resetAt}`,
-        at: resetAt - 24 * 60 * 60 * 1000,
-        label: "Fresh credits",
-        delta: DAILY,
-      },
-    ],
+    ledger: [{ id: `fresh-${resetAt}`, at: resetAt - 86_400_000, label: "Fresh credits", delta: DAILY }],
   };
+}
+
+/** Credits come back at 00:00 local, and unused ones do not carry over. */
+function rollOver(c: Credits, now = Date.now()): Credits {
+  if (now < c.resetAt) return c;
+  const resetAt = midnightAfter(new Date(now));
+  return {
+    remaining: DAILY,
+    resetAt,
+    ledger: [{ id: `fresh-${resetAt}`, at: c.resetAt, label: "Fresh credits", delta: DAILY }, ...c.ledger].slice(0, 40),
+  };
+}
+
+function readCredits(raw: unknown): Credits {
+  const c = (raw ?? {}) as Partial<Credits>;
+  return rollOver({
+    remaining: typeof c.remaining === "number" ? c.remaining : DAILY,
+    resetAt: typeof c.resetAt === "number" ? c.resetAt : midnightAfter(),
+    ledger: Array.isArray(c.ledger) ? (c.ledger as LedgerRow[]).slice(0, 40) : freshCredits().ledger,
+  });
+}
+
+function friendlierAuthError(code: string): string {
+  switch (code) {
+    case "auth/popup-blocked":
+      return "Your browser blocked the sign-in window. Allow pop-ups for this site and press the button again.";
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request":
+      return "The sign-in window closed before you finished. Press it again when you are ready.";
+    case "auth/unauthorized-domain":
+      return "This address is not on the Firebase authorised domains list yet. Add it in Firebase, Authentication, Settings, Authorised domains.";
+    case "auth/operation-not-allowed":
+      return "Google sign-in is not switched on in the Firebase console yet. Turn it on in Authentication, Sign-in method.";
+    case "auth/network-request-failed":
+      return "The network blocked the sign-in request. Check your connection and try again.";
+    default:
+      return "Sign-in did not complete. Try again in a moment.";
+  }
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [cloudError, setCloudError] = useState<string | null>(null);
   const [credits, setCredits] = useState<Credits>(() => freshCredits());
-  const [ink, setInk] = useState<Record<string, SavedPage>>({});
+  const [ink, setInk] = useState<Record<string, Stroke[]>>({});
   const [marked, setMarked] = useState<MarkedRecord[]>([]);
   const [continueReading, setContinueReading] = useState<ContinueRef>(null);
   const [sessionSeen, setSessionSeen] = useState(false);
+  const [inkSaving, setInkSaving] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const tick = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const pending = useRef<Record<string, Stroke[]>>({});
+
+  const uid = fbUser?.uid ?? null;
+
+  // --- auth -------------------------------------------------------------
   useEffect(() => {
-    const storedUser = read<User | null>(KEYS.user, null);
-    const storedCredits = read<Credits | null>(KEYS.credits, null);
-    const storedInk = read<Record<string, SavedPage>>(KEYS.ink, {});
-    const storedMarked = read<MarkedRecord[]>(KEYS.marked, []);
-    const storedCont = read<ContinueRef>(KEYS.cont, null);
-    const seen = read<boolean>(KEYS.seen, false);
-
-    let c = storedCredits ?? freshCredits();
-    if (Date.now() >= c.resetAt) {
-      const resetAt = midnightAfter();
-      c = {
-        remaining: DAILY,
-        resetAt,
-        ledger: [...c.ledger, { id: `fresh-${resetAt}`, at: resetAt - 86400000, label: "Fresh credits", delta: DAILY }].slice(-40),
-      };
-      write(KEYS.credits, c);
+    const auth = getFbAuth();
+    if (!auth) {
+      setReady(true);
+      return;
     }
-
-    setUser(storedUser);
-    setCredits(c);
-    setInk(storedInk);
-    setMarked(storedMarked);
-    setContinueReading(storedCont);
-    setSessionSeen(seen);
-    setNow(Date.now());
-    setReady(true);
+    const stop = onAuthStateChanged(
+      auth,
+      (u) => {
+        setFbUser(u);
+        setReady(true);
+      },
+      () => {
+        setAuthError("The sign-in service could not be reached. Check your connection and reload.");
+        setReady(true);
+      },
+    );
+    return () => stop();
   }, []);
 
   useEffect(() => {
-    tick.current = setInterval(() => setNow(Date.now()), 30_000);
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+
+  // --- the person's own document ---------------------------------------
+  useEffect(() => {
+    const db = getDb();
+    if (!db || !uid) return;
+    let stopUser: Unsubscribe | undefined;
+    let stopInk: Unsubscribe | undefined;
+    let stopMarked: Unsubscribe | undefined;
+
+    const userRef = doc(db, "users", uid);
+
+    // first run for an account: open the ledger with today's five
+    void (async () => {
+      try {
+        await setDoc(
+          userRef,
+          {
+            name: fbUser?.displayName ?? "",
+            email: fbUser?.email ?? "",
+            photoURL: fbUser?.photoURL ?? null,
+            credits: freshCredits(),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+      } catch {
+        /* rules or network: the snapshot below reports it */
+      }
+    })();
+
+    stopUser = onSnapshot(
+      userRef,
+      (snap) => {
+        const data = snap.data();
+        setCloudError(null);
+        if (data?.credits) setCredits(readCredits(data.credits));
+        if (data?.continue) setContinueReading(data.continue as ContinueRef);
+        if (typeof data?.sessionSeen === "boolean") setSessionSeen(data.sessionSeen as boolean);
+      },
+      (err) => setCloudError(err.message),
+    );
+
+    stopInk = onSnapshot(
+      query(collection(db, "users", uid, "ink"), orderBy("updatedAt", "desc"), limit(300)),
+      (snap) => {
+        const next: Record<string, Stroke[]> = {};
+        snap.forEach((d) => {
+          const data = d.data() as { paperId?: string; page?: number; strokes?: Stroke[] };
+          if (data.paperId && typeof data.page === "number") {
+            next[`${data.paperId}:${data.page}`] = data.strokes ?? [];
+          }
+        });
+        // keep anything still queued locally so a debounce is never lost
+        setInk((prev) => ({ ...prev, ...next }));
+      },
+      (err) => setCloudError(err.message),
+    );
+
+    stopMarked = onSnapshot(
+      query(collection(db, "users", uid, "marked"), orderBy("createdAt", "desc"), limit(120)),
+      (snap) => {
+        const rows: MarkedRecord[] = [];
+        snap.forEach((d) => {
+          const data = d.data() as Omit<MarkedRecord, "id">;
+          rows.push({ id: d.id, ...data });
+        });
+        setMarked(rows);
+      },
+      (err) => setCloudError(err.message),
+    );
+
     return () => {
-      if (tick.current) clearInterval(tick.current);
+      stopUser?.();
+      stopInk?.();
+      stopMarked?.();
     };
-  }, []);
+  }, [uid, fbUser?.displayName, fbUser?.email, fbUser?.photoURL]);
 
-  // midnight rollover: credits come back at 00:00 in the student's own time zone
-  useEffect(() => {
-    if (!ready) return;
-    if (now >= credits.resetAt) {
-      const resetAt = midnightAfter(new Date(now));
-      const next: Credits = {
-        remaining: DAILY,
-        resetAt,
-        ledger: [
-          ...credits.ledger,
-          { id: `fresh-${resetAt}`, at: credits.resetAt, label: "Fresh credits", delta: DAILY },
-        ].slice(-40),
-      };
-      setCredits(next);
-      write(KEYS.credits, next);
+  // --- auth actions -----------------------------------------------------
+  const signIn = useCallback(async () => {
+    const auth = getFbAuth();
+    if (!auth) {
+      setAuthError("not-configured");
+      return false;
     }
-  }, [now, ready, credits]);
-
-  const signIn = useCallback(() => {
-    const next = { name: "Youssif", email: "youssif@y-paper.app" };
-    setUser(next);
-    write(KEYS.user, next);
+    setAuthError(null);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      await signInWithPopup(auth, provider);
+      return true;
+    } catch (err) {
+      const code = typeof err === "object" && err && "code" in err ? String((err as { code: string }).code) : "";
+      setAuthError(friendlierAuthError(code));
+      return false;
+    }
   }, []);
 
-  const signOut = useCallback(() => {
-    setUser(null);
-    write(KEYS.user, null);
+  const signOut = useCallback(async () => {
+    const auth = getFbAuth();
+    setInk({});
+    setMarked([]);
+    setCredits(freshCredits());
+    setContinueReading(null);
     setSessionSeen(false);
-    write(KEYS.seen, false);
+    if (auth) await fbSignOut(auth);
+    setFbUser(null);
   }, []);
 
+  // --- credits ----------------------------------------------------------
   const spendCredit = useCallback(
-    (label: string) => {
-      let ok = false;
-      setCredits((c) => {
-        if (c.remaining <= 0) return c;
-        ok = true;
-        const next: Credits = {
-          remaining: c.remaining - 1,
-          resetAt: c.resetAt,
-          ledger: [{ id: `spend-${Date.now()}`, at: Date.now(), label, delta: -1 }, ...c.ledger],
-        };
-        write(KEYS.credits, next);
-        return next;
-      });
-      return ok;
+    async (label: string) => {
+      const db = getDb();
+      if (!db || !uid) return false;
+      const userRef = doc(db, "users", uid);
+      try {
+        return await runTransaction(db, async (tx) => {
+          const snap = await tx.get(userRef);
+          const current = readCredits(snap.data()?.credits);
+          if (current.remaining <= 0) return false;
+          const next: Credits = {
+            remaining: current.remaining - 1,
+            resetAt: current.resetAt,
+            ledger: [{ id: `spend-${Date.now()}`, at: Date.now(), label, delta: -1 }, ...current.ledger].slice(0, 40),
+          };
+          tx.set(userRef, { credits: next, updatedAt: serverTimestamp() }, { merge: true });
+          setCredits(next);
+          return true;
+        });
+      } catch (err) {
+        setCloudError(err instanceof Error ? err.message : "The credit could not be recorded.");
+        return false;
+      }
     },
-    [],
+    [uid],
   );
 
-  const refundCredit = useCallback((label: string) => {
-    setCredits((c) => {
-      const next: Credits = {
-        remaining: Math.min(DAILY, c.remaining + 1),
-        resetAt: c.resetAt,
-        ledger: [{ id: `refund-${Date.now()}`, at: Date.now(), label, delta: 1 }, ...c.ledger],
-      };
-      write(KEYS.credits, next);
-      return next;
-    });
-  }, []);
+  // --- ink --------------------------------------------------------------
+  const getInk = useCallback((paperId: string, page: number) => ink[`${paperId}:${page}`] ?? [], [ink]);
 
-  const getInk = useCallback(
-    (paperId: string, page: number) => ink[`${paperId}:${page}`]?.strokes ?? [],
-    [ink],
+  const saveInk = useCallback(
+    (paperId: string, page: number, strokes: Stroke[]) => {
+      setInk((prev) => ({ ...prev, [`${paperId}:${page}`]: strokes }));
+      const db = getDb();
+      if (!db || !uid) return;
+      const key = pageKey(paperId, page);
+      pending.current[key] = strokes;
+      setInkSaving(true);
+      if (saveTimers.current[key]) clearTimeout(saveTimers.current[key]);
+      saveTimers.current[key] = setTimeout(() => {
+        const write = async () => {
+          const queued = pending.current[key];
+          if (!queued) return;
+          try {
+            await setDoc(
+              doc(db, "users", uid, "ink", key),
+              { paperId, page, strokes: queued, updatedAt: serverTimestamp() },
+              { merge: true },
+            );
+            delete pending.current[key];
+            if (!Object.keys(pending.current).length) setInkSaving(false);
+          } catch (err) {
+            setInkSaving(false);
+            setCloudError(err instanceof Error ? err.message : "Your writing could not be saved to the cloud.");
+          }
+        };
+        void write();
+      }, 600);
+    },
+    [uid],
   );
 
-  const saveInk = useCallback((paperId: string, page: number, strokes: Stroke[]) => {
-    setInk((prev) => {
-      const next = { ...prev, [`${paperId}:${page}`]: { strokes, updatedAt: Date.now() } };
-      write(KEYS.ink, next);
-      return next;
-    });
-  }, []);
-
+  // --- marked pages -----------------------------------------------------
   const getMarked = useCallback(
     (paperId: string, page: number) => marked.find((m) => m.paperId === paperId && m.page === page),
     [marked],
   );
 
-  const addMarked = useCallback((record: MarkedRecord) => {
-    setMarked((prev) => {
-      const next = [record, ...prev.filter((m) => !(m.paperId === record.paperId && m.page === record.page))].slice(0, 60);
-      write(KEYS.marked, next);
-      return next;
-    });
-  }, []);
+  const addMarked = useCallback(
+    async (record: MarkedRecord) => {
+      setMarked((prev) => [record, ...prev.filter((m) => !(m.paperId === record.paperId && m.page === record.page))]);
+      const db = getDb();
+      if (!db || !uid) return;
+      try {
+        await setDoc(doc(db, "users", uid, "marked", pageKey(record.paperId, record.page)), {
+          paperId: record.paperId,
+          page: record.page,
+          result: record.result,
+          createdAt: record.createdAt,
+        });
+      } catch (err) {
+        setCloudError(err instanceof Error ? err.message : "The marked page could not be saved to the cloud.");
+      }
+    },
+    [uid],
+  );
 
-  const setContinue = useCallback((ref: { paperId: string; page: number }) => {
-    const next = { ...ref, at: Date.now() };
-    setContinueReading(next);
-    write(KEYS.cont, next);
-  }, []);
+  // --- where they were --------------------------------------------------
+  const setContinue = useCallback(
+    (ref: { paperId: string; page: number }) => {
+      const next = { ...ref, at: Date.now() };
+      setContinueReading(next);
+      const db = getDb();
+      if (!db || !uid) return;
+      void setDoc(doc(db, "users", uid), { continue: next, updatedAt: serverTimestamp() }, { merge: true }).catch(
+        () => undefined,
+      );
+    },
+    [uid],
+  );
 
   const markSessionSeen = useCallback(() => {
     setSessionSeen(true);
-    write(KEYS.seen, true);
-  }, []);
+    const db = getDb();
+    if (!db || !uid) return;
+    void setDoc(doc(db, "users", uid), { sessionSeen: true, updatedAt: serverTimestamp() }, { merge: true }).catch(
+      () => undefined,
+    );
+  }, [uid]);
 
   const nextResetAt = credits.resetAt;
-
   const remainingMs = Math.max(0, nextResetAt - now);
   const hours = Math.floor(remainingMs / 3_600_000);
   const minutes = Math.floor((remainingMs % 3_600_000) / 60_000);
@@ -260,7 +402,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Store>(
     () => ({
       ready,
-      user,
+      user: fbUser
+        ? {
+            name: fbUser.displayName ?? (fbUser.email ? fbUser.email.split("@")[0] : "Student"),
+            email: fbUser.email ?? "",
+            photoURL: fbUser.photoURL ?? null,
+          }
+        : null,
+      uid,
+      configured: firebaseConfigured,
+      authError,
+      cloudError,
       signIn,
       signOut,
       credits,
@@ -269,10 +421,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resetLabel,
       countdownLabel,
       spendCredit,
-      refundCredit,
       ink,
       getInk,
       saveInk,
+      inkSaving,
       marked,
       getMarked,
       addMarked,
@@ -283,7 +435,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       ready,
-      user,
+      fbUser,
+      uid,
+      authError,
+      cloudError,
       signIn,
       signOut,
       credits,
@@ -291,10 +446,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resetLabel,
       countdownLabel,
       spendCredit,
-      refundCredit,
       ink,
       getInk,
       saveInk,
+      inkSaving,
       marked,
       getMarked,
       addMarked,

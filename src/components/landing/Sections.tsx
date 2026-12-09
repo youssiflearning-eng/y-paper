@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { PAPERS, SUBJECTS, paperLabel } from "@/lib/catalogue";
 import { useReducedMotion } from "@/lib/hooks";
 import { useStore } from "@/lib/store";
+import { Glass, MintStage } from "../Glass";
 import { GoogleG, PlusMinus } from "../icons";
 import { Logo } from "../Logo";
 import { Reveal, useInView } from "../Reveal";
@@ -41,19 +42,23 @@ function CreditDemo() {
 
   return (
     <>
-      <div className="credits-card" ref={ref}>
-        <p className="credits-card__hand hand">Today</p>
-        <div className="dots dots--lg credits-card__dots">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <span
-              key={n}
-              className={`dot ${n <= filled ? "is-filled" : ""} ${n <= flash ? "is-flash" : ""}`}
-            />
-          ))}
+      <MintStage className="credits-card" circle={{ x: -22, y: -30, size: 104 }}>
+        <div className="credits-card__inner" ref={ref}>
+          <p className="credits-card__hand hand">Today</p>
+          <Glass tone="light" radius={999} bend={24} className="credits-card__pill">
+            <div className="dots dots--lg credits-card__dots">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <span
+                  key={n}
+                  className={`dot ${n <= filled ? "is-filled" : ""} ${n <= flash ? "is-flash" : ""}`}
+                />
+              ))}
+            </div>
+            <p className="credits-card__count">{filled === 5 ? "5 of 5 left" : "4 of 5 left"}</p>
+          </Glass>
+          <p className="credits-card__note">Page 3 marked at 18:42, 1 credit used</p>
         </div>
-        <p className="credits-card__count">{filled === 5 ? "5 of 5 credits left" : "4 of 5 credits left"}</p>
-        <p className="small muted">Page 3 marked at 18:42, 1 credit used</p>
-      </div>
+      </MintStage>
 
       <div className="cost-cards">
         {items.map((c, i) => (
@@ -155,7 +160,7 @@ const FAQ = [
   },
   {
     q: "What if marking fails?",
-    a: "You see one calm line: that did not work and your credit is back. Press Try again. A failed page never uses a credit.",
+    a: "You see one calm line: that did not work and nothing was charged. Press Try again. A credit is taken only when a page comes back marked.",
   },
   {
     q: "When do my credits come back?",

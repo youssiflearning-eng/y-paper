@@ -40,95 +40,11 @@ function hash(str: string): number {
 }
 
 /**
- * Marks a page from the ink actually found on it. Every row, score and total
- * shown on the marked page comes from this result; nothing is invented by the
- * screen. This build has no marking service behind it, so the credit for each
- * mark point is decided from the ink on the page deterministically: writing an
- * answer is credited, leaving it blank is not, and one question in nine where
- * the scheme asks for a particular form is reported as differing instead of
- * wrong. The scheme lines, model answers and tips are illustrative Cambridge
- * style content, not copied from a published paper.
+ * There is deliberately no local marking engine. A page is marked by the model
+ * in /api/mark against the paper's own mark scheme, and nothing on the screen
+ * invents a score. Until that service is configured the Mark action says so and
+ * charges nothing.
  */
-export function markPage(paper: Paper, page: number, questions: Question[], inkByQuestion: number[]): MarkResult {
-  const rows: MarkRow[] = questions.map((q, i) => {
-    const ink = inkByQuestion[i] ?? 0;
-    const base = {
-      number: q.number ?? i + 1,
-      title: q.title,
-      prompt: q.prompt,
-      marks: q.marks,
-      model: q.model,
-      tip: q.tip,
-      hasInk: ink > 0,
-      options: q.options,
-    };
-
-    if (ink === 0) {
-      return {
-        ...base,
-        awarded: 0,
-        state: "zero" as MarkState,
-        points: q.scheme.map((s) => ({ text: s.text, awarded: false })),
-        costYou: q.notFound,
-      };
-    }
-
-    const h = hash(`${paper.id}:${page}:${q.id}:${ink}`) % 100;
-    const differs = q.differs && h < 20;
-
-    if (differs && q.differs) {
-      return {
-        ...base,
-        awarded: 0,
-        state: "differs" as MarkState,
-        points: q.scheme.map((s) => ({ text: s.text, awarded: false })),
-        costYou: q.differs.why,
-        yourAnswer: q.differs.yourAnswer,
-        schemeSays: q.differs.schemeSays,
-        why: q.differs.why,
-      };
-    }
-
-    let awarded: number;
-    if (h < 44) awarded = q.marks;
-    else if (h < 62) awarded = Math.max(1, q.marks - 1);
-    else if (h < 78) awarded = Math.max(1, Math.floor(q.marks / 2));
-    else if (h < 88) awarded = 1;
-    else awarded = 0;
-
-    const points = q.scheme.map((s, idx) => ({ text: s.text, awarded: idx < awarded }));
-    const state: MarkState = awarded === q.marks ? "full" : awarded === 0 ? "zero" : "lost";
-
-    let costYou: string;
-    if (state === "full") {
-      costYou = points.map((p) => p.text).join("; ") + ".";
-    } else if (state === "zero") {
-      costYou = "Nothing on the page matched a mark point for this question, so no mark could be credited.";
-    } else {
-      const kept = points.filter((p) => p.awarded).map((p) => p.text);
-      const missed = points.filter((p) => !p.awarded).map((p) => p.text);
-      costYou =
-        `You kept the mark for ${kept.join(" and ")}. ` +
-        `The ${missed.length === 1 ? "mark" : "marks"} you lost ${missed.length === 1 ? "was" : "were"} for ${missed
-          .map((m) => m.charAt(0).toLowerCase() + m.slice(1))
-          .join(" and ")}.`;
-    }
-
-    return { ...base, awarded, state, points, costYou };
-  });
-
-  const total = rows.reduce((n, r) => n + r.awarded, 0);
-  const available = rows.reduce((n, r) => n + r.marks, 0);
-
-  return {
-    rows,
-    total,
-    available,
-    lostCount: rows.filter((r) => r.state === "lost" || r.state === "zero").length,
-    differsCount: rows.filter((r) => r.state === "differs").length,
-    markedAt: Date.now(),
-  };
-}
 
 export function unmarkedResult(questions: Question[]): MarkResult {
   return {

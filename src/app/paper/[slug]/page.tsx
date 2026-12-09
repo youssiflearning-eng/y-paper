@@ -4,14 +4,15 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { RequireUser, Splash } from "@/components/AppShell";
-import { Glass } from "@/components/Glass";
+import { Glass, MintStage } from "@/components/Glass";
 import { InkCanvas } from "@/components/InkCanvas";
 import { EraserIcon, PenIcon, UndoIcon, ZoomIcon } from "@/components/icons";
 import { Logo } from "@/components/Logo";
 import { findPaperBySlug } from "@/lib/catalogue";
-import { markPage } from "@/lib/marking";
+import { strokesToPng } from "@/lib/renderInk";
 import { answerHeight, questionsForPage } from "@/lib/questions";
-import { useStore, type Stroke } from "@/lib/store";
+import { useStore, type MarkedRecord, type Stroke } from "@/lib/store";
+import type { MarkResult } from "@/lib/marking";
 
 const PAPER_ZOOM = [1, 1.25, 1.5];
 
@@ -19,7 +20,7 @@ function WorkspaceInner() {
   const params = useParams<{ slug: string }>();
   const search = useSearchParams();
   const router = useRouter();
-  const { user, ready, creditsLeft, spendCredit, addMarked, saveInk, getInk, getMarked, setContinue } = useStore();
+  const { user, ready, creditsLeft, resetLabel, countdownLabel, spendCredit, addMarked, saveInk, getInk, getMarked, setContinue } = useStore();
 
   const paper = findPaperBySlug(decodeURIComponent(String(params.slug)));
   const startPage = Number(search.get("page") ?? 1);
@@ -27,7 +28,8 @@ function WorkspaceInner() {
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [tool, setTool] = useState<"pen" | "eraser">("pen");
   const [zoomIdx, setZoomIdx] = useState(0);
-  const [mode, setMode] = useState<"idle" | "confirm" | "marking">("idle");
+  const [mode, setMode] = useState<"idle" | "confirm" | "marking" | "failed">("idle");
+  const [failure, setFailure] = useState<{ title: string; text: string; retryable: boolean } | null>(null);
   const [progress, setProgress] = useState(0);
   const [saveState, setSaveState] = useState<"saved" | "saving">("saved");
   const [writing, setWriting] = useState(false);
@@ -84,38 +86,112 @@ function WorkspaceInner() {
   const openConfirm = () => {
     if (mode === "marking") return;
     setMode("confirm");
+    // on a phone the panel sits below the paper, so bring it into view
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches) {
+      setTimeout(() => {
+        document.querySelector(".confirm")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 80);
+    }
   };
 
-  const runMarking = () => {
+  const runMarking = async () => {
     if (mode === "marking") return;
-    const ok = spendCredit(`${paper.code}, page ${page} marked`);
-    if (!ok) return;
-    setMode("marking");
-    setProgress(0);
-    const duration = 3200;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const p = Math.min(0.94, (now - start) / duration);
-      setProgress(p);
-      if (p < 0.94) rafRef.current = requestAnimationFrame(tick);
-    };
-    rafRef.current = requestAnimationFrame(tick);
+    if (creditsLeft === 0) {
+      setFailure({
+        title: "No credits left today",
+        text: `New credits arrive at ${resetLabel}, in ${countdownLabel}. Writing stays free.`,
+        retryable: false,
+      });
+      setMode("failed");
+      return;
+    }
 
-    setTimeout(() => {
+    setMode("marking");
+    setProgress(0.12);
+
+    const image = strokesToPng(strokes);
+    if (!image) {
+      setFailure({ title: "Nothing to send", text: "The page could not be read. Try writing one more line.", retryable: true });
+      setMode("failed");
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/mark", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          paper: {
+            code: paper.code,
+            subject: paper.subjectName,
+            session: paper.sessionLabel,
+            number: paper.paper,
+            variant: paper.variant,
+          },
+          page,
+          image,
+          questions: questions.map((q, i) => ({
+            number: q.number ?? i + 1,
+            title: q.title,
+            prompt: q.prompt,
+            marks: q.marks,
+            scheme: q.scheme.map((line) => line.text),
+            options: q.options,
+          })),
+        }),
+      });
+
+      const payload = (await response.json()) as {
+        result?: MarkResult;
+        error?: string;
+        message?: string;
+      };
+
+      if (!response.ok || !payload.result) {
+        setProgress(0);
+        setFailure({
+          title: payload.error === "marking_not_configured" ? "Marking is not switched on yet" : "That did not work",
+          text:
+            payload.message ??
+            "The page was not marked. Nothing was charged, and your writing is safe.",
+          retryable: payload.error !== "marking_not_configured",
+        });
+        setMode("failed");
+        return;
+      }
+
+      // the credit is taken only once a real marked page comes back
+      const charged = await spendCredit(`${paper.code}, page ${page} marked`);
+      if (!charged) {
+        setFailure({
+          title: "No credits left today",
+          text: `New credits arrive at ${resetLabel}, in ${countdownLabel}.`,
+          retryable: false,
+        });
+        setMode("failed");
+        return;
+      }
+
       setProgress(1);
-      const inkCounts = questions.map((_, i) => strokes.filter((s) => s.q === i).length);
-      const result = markPage(paper, page, questions, inkCounts);
-      const record = {
+      const record: MarkedRecord = {
         id: `${params.slug}-${page}`,
         paperId: paper.id,
         page,
-        result,
+        result: payload.result,
         createdAt: Date.now(),
       };
-      addMarked(record);
+      await addMarked(record);
       saveInk(paper.id, page, strokes);
-      setTimeout(() => router.push(`/marked/${record.id}`), 420);
-    }, duration + 420);
+      router.push(`/marked/${record.id}`);
+    } catch {
+      setProgress(0);
+      setFailure({
+        title: "The marking service could not be reached",
+        text: "Nothing was charged. Your writing is saved, so you can press Mark again when the connection is back.",
+        retryable: true,
+      });
+      setMode("failed");
+    }
   };
 
   const goPage = (n: number) => {
@@ -304,8 +380,9 @@ function WorkspaceInner() {
           </aside>
         ) : (
           <aside className="confirm" aria-live="polite">
+            <MintStage className="confirm__stage" circle={{ x: -18, y: -24, size: 92 }}>
             {mode === "confirm" ? (
-              <div className="confirm__card card-soft">
+              <Glass tone="light" radius={14} bend={26} className="confirm__card">
                 <p className="confirm__title">Mark this page?</p>
                 <p className="confirm__text">Page {page} will be marked once. This uses 1 credit.</p>
                 <div className="confirm__counts">
@@ -322,11 +399,14 @@ function WorkspaceInner() {
                   You will not be able to change this page&rsquo;s marks. If marking fails, your credit comes back.
                 </p>
                 <div className="confirm__actions">
-                  <Glass tone="indigo" radius={10} className="confirm__mark" bend={22}>
-                    <button type="button" className="btn" onClick={runMarking} disabled={creditsLeft === 0}>
-                      Mark · 1 credit
-                    </button>
-                  </Glass>
+                  <button
+                    type="button"
+                    className="btn btn-solid confirm__mark"
+                    onClick={runMarking}
+                    disabled={creditsLeft === 0}
+                  >
+                    Mark · 1 credit
+                  </button>
                   <button type="button" className="btn btn-outline" onClick={() => setMode("idle")}>
                     Not yet
                   </button>
@@ -336,9 +416,31 @@ function WorkspaceInner() {
                     You have no credits left today. Marking resumes at 00:00.
                   </p>
                 )}
-              </div>
+              </Glass>
+            ) : mode === "failed" && failure ? (
+              <Glass tone="light" radius={14} bend={26} className="confirm__card">
+                <p className="confirm__title">{failure.title}</p>
+                <p className="confirm__text">{failure.text}</p>
+                <div className="confirm__actions">
+                  {failure.retryable && (
+                    <button type="button" className="btn btn-solid" onClick={runMarking}>
+                      Try again
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => {
+                      setFailure(null);
+                      setMode("idle");
+                    }}
+                  >
+                    {failure.retryable ? "Keep writing" : "Close"}
+                  </button>
+                </div>
+              </Glass>
             ) : (
-              <div className="confirm__card card-soft">
+              <Glass tone="light" radius={14} bend={26} className="confirm__card">
                 <div className="waiting">
                   <p className="waiting__title">
                     Reading your writing
@@ -352,10 +454,11 @@ function WorkspaceInner() {
                   <div className="waiting__line">
                     <span style={{ width: `${Math.round(progress * 100)}%` }} />
                   </div>
-                  <p className="waiting__held">1 credit held</p>
+                  <p className="waiting__held">Nothing charged until it comes back</p>
                 </div>
-              </div>
+              </Glass>
             )}
+            </MintStage>
           </aside>
         )}
       </div>

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { AppShell, RequireUser } from "@/components/AppShell";
+import { Glass, MintStage } from "@/components/Glass";
 import { useStore } from "@/lib/store";
 
 function CreditsInner() {
@@ -17,13 +18,15 @@ function CreditsInner() {
           </div>
         </div>
 
-        <section className="cr-card">
+        <MintStage className="cr-card" circle={{ x: -26, y: -34, size: 118 }}>
           <p className="caps">Today</p>
-          <div className="dots dots--lg">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <span key={n} className={`dot ${n <= creditsLeft ? "is-filled" : ""}`} />
-            ))}
-          </div>
+          <Glass tone="light" radius={999} bend={26} className="cr-pill">
+            <div className="dots dots--lg">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <span key={n} className={`dot ${n <= creditsLeft ? "is-filled" : ""}`} />
+              ))}
+            </div>
+          </Glass>
           <p className="cr-big">
             {creditsLeft} of 5 left{creditsLeft === 0 ? `. Back at 00:00` : ` today`}
           </p>
@@ -41,7 +44,7 @@ function CreditsInner() {
               Choose a paper
             </Link>
           )}
-        </section>
+        </MintStage>
 
         <section className="cr-ledger">
           <h2 className="cr-ledger__title">The ledger</h2>
@@ -62,8 +65,8 @@ function CreditsInner() {
         </section>
 
         <p className="small muted" style={{ marginTop: 24 }}>
-          Credits come back every day at 00:00 in your own time zone. Unused credits do not carry over. If marking
-          fails, the credit returns and the ledger shows the refund.
+          Credits come back every day at 00:00 in your own time zone. Unused credits do not carry over. A credit is
+          taken only when a page comes back marked, so a page that fails costs nothing and there is nothing to undo.
         </p>
       </div>
     </AppShell>

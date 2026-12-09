@@ -970,28 +970,43 @@
 }
 
 .credits-card {
-  background: #fff;
   border-radius: 14px;
-  padding: 26px 24px 22px;
+  min-height: 196px;
+  padding: 22px 20px;
+  box-shadow: 0 24px 50px -40px rgba(23, 12, 121, 0.5);
+}
+
+.credits-card__inner {
   display: grid;
   justify-items: center;
-  gap: 12px;
+  gap: 14px;
   text-align: center;
-  box-shadow: 0 18px 40px -34px rgba(23, 12, 121, 0.45);
+  padding: 6px 0 2px;
 }
 
 .credits-card__hand {
   font-size: 34px;
   line-height: 1;
+  color: var(--indigo);
+}
+
+.credits-card__pill {
+  padding: 9px 20px;
+  gap: 12px;
+  color: var(--indigo);
 }
 
 .credits-card__count {
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -0.2px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  color: var(--indigo);
+  white-space: nowrap;
 }
 
-.credits-card .small {
+.credits-card__note {
+  font-size: 13px;
+  line-height: 19px;
   color: var(--indigo-80);
 }
 
@@ -1681,4 +1696,13 @@
 #papers,
 #marked {
   scroll-margin-top: 72px;
+}
+
+/* the pinned phone button needs its own room above the footer */
+@media (max-width: 900px) {
+  .site-footer {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 104px;
+  }
 }

@@ -44,6 +44,8 @@
 html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
+  /* nothing may push the page sideways and collide with the edge */
+  overflow-x: clip;
 }
 
 body {
@@ -366,137 +368,183 @@ button {
 
 /* ---------------------------------------------------------------
    Liquid glass
-   Three real places refract (they sit over a mint block with shapes
-   in it). The two bands that sit over white get the rim and the
-   shadow only, because nothing is behind them to bend.
+   Three real places refract, and every one of them sits over a mint
+   block with shapes in it. The two bands that sit over white get the
+   rim and the shadow only, because there is nothing behind them.
    --------------------------------------------------------------- */
 
 .glass {
   position: relative;
   isolation: isolate;
-  border-radius: inherit;
+  display: inline-flex;
+  align-items: stretch;
+  justify-content: center;
   overflow: hidden;
-  -webkit-backdrop-filter: blur(14px) saturate(1.6);
-  backdrop-filter: blur(14px) saturate(1.6);
+  /* the frosted fallback: Safari, Firefox, and any browser that cannot
+     put an SVG filter inside backdrop-filter */
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow:
+    0 26px 60px -42px rgba(23, 12, 121, 0.55),
+    0 8px 20px -14px rgba(23, 12, 121, 0.3);
+  transition: transform var(--base) var(--ease-out);
 }
 
-.glass__backdrop,
-.glass__refract,
-.glass__tint,
+.glass__defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* the face: a faint white lift, never a sheen over what is behind */
+.glass__face {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(130% 100% at 16% 0%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 44%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
+  transition: opacity var(--base) var(--ease-out);
+}
+
+.glass--indigo .glass__face {
+  background:
+    radial-gradient(130% 100% at 16% 0%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 42%),
+    linear-gradient(180deg, rgba(23, 12, 121, 0.84), rgba(23, 12, 121, 0.9));
+}
+
+/* the specular ring: 2px, brightest on the top left, following the edge */
 .glass__rim {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-  border-radius: inherit;
-}
-
-.glass__backdrop {
-  z-index: 0;
-  overflow: hidden;
-}
-
-.glass__refract {
-  z-index: 1;
-}
-
-.glass__tint {
   z-index: 2;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
-}
-
-.glass--indigo .glass__tint {
-  background: linear-gradient(180deg, rgba(23, 12, 121, 0.88), rgba(23, 12, 121, 0.78));
-}
-
-.glass__rim {
-  z-index: 3;
-  padding: 1.5px;
+  border-radius: inherit;
+  padding: 2px;
+  pointer-events: none;
   background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.95) 0%,
-    rgba(255, 255, 255, 0.35) 22%,
-    rgba(255, 255, 255, 0.06) 45%,
-    rgba(255, 255, 255, 0.12) 68%,
-    rgba(255, 255, 255, 0.55) 100%
+    142deg,
+    #ffffff 0%,
+    rgba(255, 255, 255, 0.86) 12%,
+    rgba(255, 255, 255, 0.18) 38%,
+    rgba(255, 255, 255, 0.06) 60%,
+    rgba(255, 255, 255, 0.5) 88%,
+    rgba(255, 255, 255, 0.8) 100%
   );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
 .glass--indigo .glass__rim {
   background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.55) 0%,
-    rgba(255, 255, 255, 0.16) 30%,
-    rgba(255, 255, 255, 0.02) 55%,
-    rgba(255, 255, 255, 0.2) 100%
+    142deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(255, 255, 255, 0.6) 16%,
+    rgba(255, 255, 255, 0.12) 46%,
+    rgba(255, 255, 255, 0.42) 100%
   );
 }
 
 .glass__content {
   position: relative;
-  z-index: 4;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
 }
 
-.glass--pressed .glass__tint {
-  opacity: 0.62;
+/* engaged: the tint drops so more of the backdrop shows through */
+.glass.is-engaged .glass__face {
+  opacity: 0.58;
 }
 
-/* the decorative backdrop the glass sits over: mint, a circle, bars, a stripe */
-.glass-bg {
+/* the decorative mint block. Glass may sit over this and nothing else. */
+.mint-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: var(--mint);
+}
+
+.mint-stage__field {
   position: absolute;
   inset: 0;
+  z-index: 0;
   background: var(--mint);
-  overflow: hidden;
 }
 
-.glass-bg--deep {
-  background: #8ff3bc;
-}
-
-.glass-bg__circle {
+.mint-stage__circle {
   position: absolute;
+  z-index: 1;
   border-radius: 50%;
   background: var(--indigo);
-  opacity: 0.92;
 }
 
-.glass-bg__bar {
+.mint-stage__bar {
   position: absolute;
+  z-index: 1;
+  border-radius: 2px;
   background: var(--indigo);
-  border-radius: 3px;
-  opacity: 0.92;
 }
 
-.glass-bg__stripe {
+.mint-stage__stripe {
   position: absolute;
-  left: -10%;
-  bottom: 14%;
-  width: 120%;
-  height: 9%;
-  background: #fff;
-  transform: rotate(-7deg);
+  z-index: 1;
+  left: -8%;
+  right: -8%;
+  bottom: 13%;
+  height: 7%;
+  background: #ffffff;
+  opacity: 0.92;
+  transform: rotate(-6deg);
+}
+
+.mint-stage__content {
+  position: relative;
+  z-index: 2;
+}
+
+.mint-stage--flat .mint-stage__stripe,
+.mint-stage--flat .mint-stage__bar {
+  display: none;
 }
 
 /* rim-and-shadow surface: white band, nothing behind it to refract */
 .rim-surface {
   position: relative;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(185, 182, 215, 0.55);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 10px 30px -22px rgba(23, 12, 121, 0.45);
+  background: #ffffff;
+  border: 1px solid rgba(185, 182, 215, 0.5);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 1px 2px -1px rgba(23, 12, 121, 0.12),
+    0 16px 34px -28px rgba(23, 12, 121, 0.5);
   border-radius: inherit;
 }
 
 @media (forced-colors: active) {
-  .glass__backdrop,
-  .glass__refract {
-    display: none;
+  .glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #ffffff;
+    border: 1px solid;
   }
-  .glass__tint {
-    background: #fff;
+
+  .glass__face,
+  .glass__rim {
+    display: none;
   }
 }
 
@@ -505,13 +553,15 @@ button {
   .glass {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-  }
-  .glass__backdrop,
-  .glass__refract {
-    display: none;
-  }
-  .glass__tint {
     background: rgba(255, 255, 255, 0.94);
+  }
+
+  .glass--indigo {
+    background: var(--indigo);
+  }
+
+  .glass__face {
+    opacity: 0;
   }
 }
 

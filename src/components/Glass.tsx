@@ -3,41 +3,32 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 /**
- * Liquid glass, built as the reference specifies: a baked rounded-rectangle
- * displacement map (red and green carry the direction the rim pushes), applied
- * as an SVG filter with three channel passes at slightly different scales
- * (0.72, 1.0, 1.28) recombined, so the rim separates into a faint pink and
- * cyan fringe. A 2px rim layer carries the specular highlight.
+ * Liquid glass, built the way the reference specifies.
  *
- * The glass brings its own decorative backdrop (mint, an indigo circle, bars),
- * because the layout rule is that nothing important may sit behind glass.
- * With reduced transparency, or without a map, it falls back to the solid
- * face and the same rim and shadow.
+ * A rounded-rectangle lens map is baked once per element size. Red and green
+ * carry the direction the rim pushes, so the map bends what is really behind
+ * the element through `backdrop-filter: url(#…)`. Three passes over that map at
+ * 0.72, 1.0 and 1.28 times the base scale are split back into a red, a green
+ * and a blue image and recombined, which is the dispersion: a dark edge splits
+ * into a thin pink and cyan fringe at the rim. A two-pixel ring, brightest on
+ * the top left, is the specular highlight.
+ *
+ * It only ever sits over a decorative mint block that nobody has to read. Over
+ * white it degrades to the rim and the shadow, which is a different surface.
  */
 
-type MintBackdropProps = {
-  circle?: { x: number; y: number; size: number };
-  bars?: boolean;
-  tint?: "mint" | "indigo-soft";
+type GlassProps = {
+  children?: ReactNode;
+  tone?: "light" | "indigo";
+  radius?: number;
+  /** how far the rim bends the backdrop, in pixels, at rest */
+  bend?: number;
+  engaged?: boolean;
+  className?: string;
+  style?: CSSProperties;
+  as?: "div" | "span";
+  label?: string;
 };
-
-export function MintBackdrop({ circle = { x: -18, y: -26, size: 84 }, bars = true, tint = "mint" }: MintBackdropProps) {
-  return (
-    <div className={`glass-bg ${tint === "indigo-soft" ? "glass-bg--deep" : ""}`} aria-hidden>
-      <span
-        className="glass-bg__circle"
-        style={{ left: circle.x, top: circle.y, width: circle.size, height: circle.size }}
-      />
-      {bars && (
-        <>
-          <span className="glass-bg__bar" style={{ left: "62%", top: "-10%", height: "58%", width: 18 }} />
-          <span className="glass-bg__bar" style={{ left: "78%", top: "36%", height: "76%", width: 26 }} />
-          <span className="glass-bg__stripe" />
-        </>
-      )}
-    </div>
-  );
-}
 
 function roundedRectSdf(x: number, y: number, w: number, h: number, r: number) {
   const dx = Math.abs(x - w / 2) - (w / 2 - r);
@@ -46,147 +37,210 @@ function roundedRectSdf(x: number, y: number, w: number, h: number, r: number) {
   return outside + Math.min(Math.max(dx, dy), 0) - r;
 }
 
-function buildMap(width: number, height: number, radius: number, bend: number): string | null {
+/** Bakes the lens: a small PNG where red and green say which way the rim pushes. */
+function buildLens(width: number, height: number, radius: number, bezel: number): string | null {
   if (typeof document === "undefined") return null;
   const scale = 0.5;
-  const w = Math.max(12, Math.round(width * scale));
-  const h = Math.max(12, Math.round(height * scale));
+  const w = Math.max(16, Math.round(width * scale));
+  const h = Math.max(16, Math.round(height * scale));
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+
+  const r = Math.max(2, Math.min(radius * scale, Math.min(w, h) / 2));
+  const b = Math.max(3, Math.min(bezel * scale, Math.min(w, h) * 0.5));
+  const e = 1;
   const data = ctx.createImageData(w, h);
-  const r = Math.max(2, radius * scale);
-  const b = Math.max(4, bend * scale);
-  const e = 1.25;
+
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const d = roundedRectSdf(x, y, w, h, r);
-      // strength: 1 at the rim, 0 once inside by `b`
-      const strength = Math.max(0, Math.min(1, 1 + d / b));
-      let nx = roundedRectSdf(x + e, y, w, h, r) - roundedRectSdf(x - e, y, w, h, r);
-      let ny = roundedRectSdf(x, y + e, w, h, r) - roundedRectSdf(x, y - e, w, h, r);
+      const d = roundedRectSdf(x + 0.5, y + 0.5, w, h, r);
+      // 1 at the rim, 0 once we are `b` inside the glass
+      const t = Math.max(0, Math.min(1, 1 + d / b));
+      // ease so the bend is strongest in the outer third and flat in the middle
+      const strength = t * t * (3 - 2 * t);
+
+      const nx = roundedRectSdf(x + 0.5 + e, y + 0.5, w, h, r) - roundedRectSdf(x + 0.5 - e, y + 0.5, w, h, r);
+      const ny = roundedRectSdf(x + 0.5, y + 0.5 + e, w, h, r) - roundedRectSdf(x + 0.5, y + 0.5 - e, w, h, r);
       const len = Math.hypot(nx, ny) || 1;
-      nx /= len;
-      ny /= len;
+
       const i = (y * w + x) * 4;
-      data.data[i] = Math.round(128 + nx * strength * 126);
-      data.data[i + 1] = Math.round(128 + ny * strength * 126);
+      data.data[i] = Math.round(128 - (nx / len) * strength * 126);
+      data.data[i + 1] = Math.round(128 - (ny / len) * strength * 126);
       data.data[i + 2] = Math.round(128 + strength * 126);
       data.data[i + 3] = 255;
     }
   }
   ctx.putImageData(data, 0, 0);
-  return canvas.toDataURL("image/png");
-}
 
-type GlassProps = {
-  children: ReactNode;
-  tone?: "light" | "indigo";
-  className?: string;
-  style?: CSSProperties;
-  radius?: number;
-  bend?: number;
-  backdrop?: ReactNode;
-  pressed?: boolean;
-};
+  // soften the map so the bend rolls instead of stepping
+  const out = document.createElement("canvas");
+  out.width = w;
+  out.height = h;
+  const octx = out.getContext("2d");
+  if (!octx) return canvas.toDataURL("image/png");
+  octx.filter = "blur(1.6px)";
+  octx.drawImage(canvas, 0, 0);
+  return out.toDataURL("image/png");
+}
 
 export function Glass({
   children,
   tone = "light",
+  radius = 14,
+  bend = 26,
+  engaged = false,
   className,
   style,
-  radius = 12,
-  bend = 26,
-  backdrop,
-  pressed,
+  as = "div",
+  label,
 }: GlassProps) {
-  const id = useId().replace(/[:]/g, "");
-  const ref = useRef<HTMLDivElement | null>(null);
+  const raw = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const filterId = `lens${raw}`;
+  const ref = useRef<HTMLElement | null>(null);
   const [map, setMap] = useState<{ url: string; w: number; h: number } | null>(null);
-  const [reduce, setReduce] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mq = window.matchMedia("(prefers-reduced-transparency: reduce)");
-    const sync = () => setReduce(mq.matches);
-    sync();
-    mq.addEventListener?.("change", sync);
-    return () => mq.removeEventListener?.("change", sync);
-  }, []);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || reduce) return;
-    const make = () => {
+    if (!el) return;
+
+    const bake = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width < 2 || rect.height < 2) return;
-      const url = buildMap(rect.width, rect.height, radius, bend);
+      const bezel = Math.max(10, Math.min(bend, rect.height / 2));
+      const url = buildLens(rect.width, rect.height, radius, bezel);
       if (url) setMap({ url, w: rect.width, h: rect.height });
     };
-    make();
+
+    bake();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(make);
+    const ro = new ResizeObserver(bake);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [radius, bend, reduce]);
+  }, [radius, bend]);
 
-  const filterId = `glass-${id}`;
-  const scale = (bend * (pressed ? 1.35 : 1)) / 26;
-  const activeMap = map && !reduce ? map : null;
+  const Tag = as as "div";
+  const depth = map ? Math.max(8, Math.round(bend * (engaged ? 1.35 : 1))) : 0;
 
   return (
-    <div
-      ref={ref}
-      className={`glass ${tone === "indigo" ? "glass--indigo" : ""} ${pressed ? "glass--pressed" : ""} ${className ?? ""}`}
+    <Tag
+      ref={ref as React.RefObject<HTMLDivElement>}
+      className={`glass ${tone === "indigo" ? "glass--indigo" : ""} ${engaged ? "is-engaged" : ""} ${className ?? ""}`.trim()}
       style={{ borderRadius: radius, ...style }}
+      aria-label={label}
     >
-      <div className="glass__backdrop">{backdrop ?? <MintBackdrop />}</div>
-      <div
-        className="glass__refract"
-        style={activeMap ? { filter: `url(#${filterId})` } : { opacity: 0 }}
-        aria-hidden
-      >
-        {backdrop ?? <MintBackdrop />}
-      </div>
-      <div className="glass__tint" aria-hidden />
-      <div className="glass__rim" aria-hidden />
-      <div className="glass__content">{children}</div>
-      {activeMap && (
-        <svg width="0" height="0" aria-hidden className="glass__defs" style={{ position: "absolute" }}>
+      {map && (
+        <svg width="0" height="0" aria-hidden focusable="false" className="glass__defs">
           <defs>
             <filter
               id={filterId}
               filterUnits="userSpaceOnUse"
-              x={-activeMap.w * 0.2}
-              y={-activeMap.h * 0.2}
-              width={activeMap.w * 1.4}
-              height={activeMap.h * 1.4}
+              x="0"
+              y="0"
+              width={map.w}
+              height={map.h}
               colorInterpolationFilters="sRGB"
             >
               <feImage
-                href={activeMap.url}
+                href={map.url}
                 x="0"
                 y="0"
-                width={activeMap.w}
-                height={activeMap.h}
+                width={map.w}
+                height={map.h}
                 preserveAspectRatio="none"
-                result="map"
+                result="lens"
               />
-              <feDisplacementMap in="SourceGraphic" in2="map" scale={16 * scale} xChannelSelector="R" yChannelSelector="G" result="dR" />
-              <feDisplacementMap in="SourceGraphic" in2="map" scale={22 * scale} xChannelSelector="R" yChannelSelector="G" result="dG" />
-              <feDisplacementMap in="SourceGraphic" in2="map" scale={28 * scale} xChannelSelector="R" yChannelSelector="G" result="dB" />
-              <feColorMatrix in="dR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="chR" />
-              <feColorMatrix in="dG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="chG" />
-              <feColorMatrix in="dB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="chB" />
-              <feBlend in="chR" in2="chG" mode="screen" result="rg" />
-              <feBlend in="rg" in2="chB" mode="screen" result="rgb" />
-              <feGaussianBlur in="rgb" stdDeviation="0.4" />
+              <feDisplacementMap
+                in="SourceGraphic"
+                in2="lens"
+                scale={depth * 0.72}
+                xChannelSelector="R"
+                yChannelSelector="G"
+                result="dispR"
+              />
+              <feDisplacementMap
+                in="SourceGraphic"
+                in2="lens"
+                scale={depth}
+                xChannelSelector="R"
+                yChannelSelector="G"
+                result="dispG"
+              />
+              <feDisplacementMap
+                in="SourceGraphic"
+                in2="lens"
+                scale={depth * 1.28}
+                xChannelSelector="R"
+                yChannelSelector="G"
+                result="dispB"
+              />
+              <feColorMatrix
+                in="dispR"
+                type="matrix"
+                values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"
+                result="chR"
+              />
+              <feColorMatrix
+                in="dispG"
+                type="matrix"
+                values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0"
+                result="chG"
+              />
+              <feColorMatrix
+                in="dispB"
+                type="matrix"
+                values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"
+                result="chB"
+              />
+              <feBlend in="chR" in2="chG" mode="screen" result="mixRG" />
+              <feBlend in="mixRG" in2="chB" mode="screen" />
             </filter>
           </defs>
         </svg>
       )}
+
+      <span className="glass__face" aria-hidden />
+      <span className="glass__rim" aria-hidden />
+      <div className="glass__content">{children}</div>
+    </Tag>
+  );
+}
+
+/** A mint block with shapes in it. The only thing glass is allowed to refract. */
+export function MintStage({
+  children,
+  className,
+  circle = { x: -6, y: -8, size: 78 },
+  striped = true,
+  flat = false,
+}: {
+  children?: ReactNode;
+  className?: string;
+  circle?: { x: number; y: number; size: number } | null;
+  striped?: boolean;
+  flat?: boolean;
+}) {
+  return (
+    <div className={`mint-stage ${flat ? "mint-stage--flat" : ""} ${className ?? ""}`.trim()}>
+      <span className="mint-stage__field" aria-hidden />
+      {circle && (
+        <span
+          className="mint-stage__circle"
+          style={{ left: circle.x, top: circle.y, width: circle.size, height: circle.size }}
+          aria-hidden
+        />
+      )}
+      {striped && (
+        <>
+          <span className="mint-stage__bar" style={{ left: "58%", top: "-12%", width: 12, height: "46%" }} aria-hidden />
+          <span className="mint-stage__bar" style={{ left: "74%", top: "-12%", width: 12, height: "124%" }} aria-hidden />
+          <span className="mint-stage__bar" style={{ left: "90%", top: "-12%", width: 12, height: "124%" }} aria-hidden />
+        </>
+      )}
+      <span className="mint-stage__stripe" aria-hidden />
+      <div className="mint-stage__content">{children}</div>
     </div>
   );
 }
@@ -202,7 +256,7 @@ export function RimSurface({
   style?: CSSProperties;
 }) {
   return (
-    <div className={`rim-surface ${className ?? ""}`} style={style}>
+    <div className={`rim-surface ${className ?? ""}`.trim()} style={style}>
       {children}
     </div>
   );

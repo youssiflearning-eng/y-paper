@@ -9,7 +9,7 @@ import { SamplePaper } from "@/components/sample";
 import { useStore } from "@/lib/store";
 
 function SignInInner() {
-  const { signIn, user, ready } = useStore();
+  const { signIn, user, ready, authError, configured } = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") || "/dashboard";
@@ -19,18 +19,12 @@ function SignInInner() {
     if (ready && user) router.replace(next);
   }, [ready, user, next, router]);
 
-  const press = () => {
+  const press = async () => {
     if (state === "opening") return;
     setState("opening");
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      signIn();
-      router.replace(next);
-      return;
-    }
-    setTimeout(() => {
-      signIn();
-      router.replace(next);
-    }, 1100);
+    const ok = await signIn();
+    if (ok) return; // the auth listener moves on to the next screen
+    setState("error");
   };
 
   return (
@@ -48,7 +42,13 @@ function SignInInner() {
             Sign in with Google. That is the only way in, so there is no password to remember.
           </p>
 
-          <button type="button" className="btn btn-white signin__cta" onClick={press} aria-busy={state === "opening"}>
+          <button
+            type="button"
+            className="btn btn-white signin__cta"
+            onClick={press}
+            aria-busy={state === "opening"}
+            disabled={!configured}
+          >
             {state === "opening" ? (
               <>
                 <span className="signin__spinner" aria-hidden />
@@ -62,7 +62,18 @@ function SignInInner() {
             )}
           </button>
 
-          {state === "error" && <p className="signin__error">We could not sign you in. Try again.</p>}
+          {!configured && (
+            <p className="signin__error">
+              Google sign-in is not connected to this build yet: the Firebase web settings are missing, so the button
+              has nothing to talk to.
+            </p>
+          )}
+
+          {authError && configured && authError !== "not-configured" && <p className="signin__error">{authError}</p>}
+
+          {!authError && state === "error" && configured && (
+            <p className="signin__error">We could not sign you in. Try again.</p>
+          )}
 
           <p className="signin__rule">
             You get 5 credits every day. 1 credit is used for each corrected page. We only use your name and photo

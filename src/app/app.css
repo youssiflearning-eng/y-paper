@@ -926,6 +926,21 @@
   overflow-y: auto;
 }
 
+/* the panel keeps its own space beside the paper, on a mint block, so the
+   glass has something real to bend and never sits over anything to read */
+.confirm__stage {
+  display: flex;
+  align-items: flex-start;
+  min-height: 100%;
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.confirm__stage > .glass {
+  display: block;
+  width: 100%;
+}
+
 .confirm__card {
   position: relative;
   border-radius: 14px;
@@ -934,6 +949,11 @@
   gap: 12px;
   min-height: 280px;
   color: var(--indigo);
+  text-align: left;
+}
+
+.confirm__card .glass__content {
+  display: block;
 }
 
 .confirm__title {
@@ -1185,12 +1205,20 @@
 }
 
 .cr-card {
-  background: var(--mint-tint);
   border-radius: 14px;
   padding: 22px;
-  display: grid;
-  gap: 10px;
   margin-top: 20px;
+  box-shadow: 0 26px 60px -46px rgba(23, 12, 121, 0.5);
+}
+
+.cr-pill {
+  width: fit-content;
+  padding: 8px 18px;
+  margin: 2px 0 4px;
+}
+
+.cr-card .caps {
+  color: var(--indigo);
 }
 
 .cr-big {
@@ -1441,31 +1469,27 @@
     display: none;
   }
 
-  /* the confirm panel becomes a sheet that sits above the Mark bar,
-     in its own space and never over the paper */
+  /* the confirm panel on a phone is a block in the flow, after the paper:
+     it never sits over the writing, it is simply below it */
   .ws-body.has-panel .confirm {
     display: block;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: calc(98px + env(safe-area-inset-bottom));
-    z-index: 37;
+    position: static;
+    margin: 0 10px 156px;
+    padding: 10px;
     background: #fff;
-    border-top: 1px solid var(--wash-12);
-    border-left: 0;
-    padding: 12px;
-    max-height: 62vh;
-    overflow-y: auto;
-    box-shadow: 0 -16px 40px -30px rgba(23, 12, 121, 0.5);
+    border: 0;
+    border-radius: 14px;
+    max-height: none;
+    overflow: visible;
+    box-shadow: none;
+  }
+
+  .ws-body.has-panel .confirm__stage {
+    min-height: 0;
   }
 
   .ws-body.has-panel .confirm__card {
     min-height: 0;
-  }
-
-  .ws-body.has-panel .ws-phone-tools {
-    opacity: 0;
-    pointer-events: none;
   }
 
   .confirm {
@@ -1473,7 +1497,7 @@
   }
 
   .ws-stage {
-    padding: 10px 10px 150px;
+    padding: 10px 10px 122px;
   }
 
   .ws-paper {

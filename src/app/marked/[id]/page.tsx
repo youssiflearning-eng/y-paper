@@ -59,7 +59,7 @@ function MarkedInner() {
 
   const result = record.result;
   const questions = questionsForPage(paper, page);
-  const strokes = ink[`${paper.id}:${page}`]?.strokes ?? [];
+  const strokes = ink[`${paper.id}:${page}`] ?? [];
   const nextPage = Math.min(paper.pages, page + 1);
   const nextRecord = marked.find((m) => m.paperId === paper.id && m.page === nextPage);
   const nextHref = nextRecord ? `/marked/${slug}-${nextPage}` : `/paper/${slug}?page=${nextPage}`;
