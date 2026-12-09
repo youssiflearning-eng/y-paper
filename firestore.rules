@@ -1,6 +1,12 @@
 rules_version = '2';
 
 // y-Paper: every account keeps its own tree, and nobody can read anyone else's.
+//
+// Credits are counted on the server as well as here. These rules are the second
+// lock: a client may lower its own count or open a new day, but it may never
+// raise the number, never add an "unlimited" flag, and never write inside
+// someone else's tree.
+//
 // Deploy with: firebase deploy --only firestore:rules
 // or paste this into Firebase console > Firestore Database > Rules.
 service cloud.firestore {
@@ -9,8 +15,30 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    function noRankFields() {
+      return !request.resource.data.keys().hasAny(['unlimited', 'admin', 'role', 'plan', 'creditsFree']);
+    }
+
+    // credits: same day may only go down; a new day resets to at most 5
+    function creditsHonest() {
+      let before = resource.data.credits;
+      let after = request.resource.data.credits;
+      return after.remaining <= 5
+        && (after.resetAt > before.resetAt || after.remaining <= before.remaining);
+    }
+
     match /users/{uid} {
-      allow read, write: if mine(uid);
+      allow read: if mine(uid);
+
+      allow create: if mine(uid)
+        && noRankFields()
+        && request.resource.data.credits.remaining <= 5;
+
+      allow update: if mine(uid)
+        && noRankFields()
+        && creditsHonest();
+
+      allow delete: if false;
 
       match /ink/{pageId} {
         allow read, write: if mine(uid);

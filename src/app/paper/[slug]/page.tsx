@@ -26,7 +26,21 @@ function WorkspaceInner() {
   const params = useParams<{ slug: string }>();
   const search = useSearchParams();
   const router = useRouter();
-  const { user, ready, creditsLeft, resetLabel, countdownLabel, spendCredit, addMarked, saveInk, getInk, getMarked, setContinue } = useStore();
+  const {
+    user,
+    ready,
+    creditsLeft,
+    unlimited,
+    resetLabel,
+    countdownLabel,
+    getIdToken,
+    applyCredits,
+    addMarked,
+    saveInk,
+    getInk,
+    getMarked,
+    setContinue,
+  } = useStore();
 
   const paper = findPaperBySlug(decodeURIComponent(String(params.slug)));
   const askedPage = Number(search.get("page") ?? 1);
@@ -230,10 +244,15 @@ function WorkspaceInner() {
     const scheme = paperFiles(paper)?.ms ? await markSchemeText(paperSlug(paper)) : "";
     setProgress(0.45);
 
+    const token = await getIdToken();
+
     try {
       const response = await fetch("/api/mark", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           paper: {
             code: paper.code,
@@ -264,29 +283,30 @@ function WorkspaceInner() {
         result?: MarkResult;
         error?: string;
         message?: string;
+        credits?: number | "unlimited";
       };
 
       if (!response.ok || !payload.result) {
         setProgress(0);
         setFailure({
-          title: payload.error === "marking_not_configured" ? "Marking is not switched on yet" : "That did not work",
+          title:
+            payload.error === "marking_not_configured"
+              ? "Marking is not switched on yet"
+              : payload.error === "no_credits"
+                ? "No credits left today"
+                : payload.error === "sign_in_required"
+                  ? "Sign in to mark"
+                  : "That did not work",
           text: payload.message ?? "The page was not marked. Nothing was charged, and your writing is safe.",
-          retryable: payload.error !== "marking_not_configured",
+          retryable: !["marking_not_configured", "no_credits", "sign_in_required"].includes(payload.error ?? ""),
         });
         setMode("failed");
         return;
       }
 
-      const charged = await spendCredit(`${paper.code}, page ${page} marked`);
-      if (!charged) {
-        setFailure({
-          title: "No credits left today",
-          text: `New credits arrive at ${resetLabel}, in ${countdownLabel}.`,
-          retryable: false,
-        });
-        setMode("failed");
-        return;
-      }
+      // the server already took the credit for this page; the number it sends
+      // back is the truth, so the pill never drifts from the record
+      if (typeof payload.credits === "number") applyCredits(payload.credits);
 
       setProgress(1);
       const record: MarkedRecord = {
@@ -372,8 +392,10 @@ function WorkspaceInner() {
                 <span key={n} className={`dot ${n <= creditsLeft ? "is-filled" : ""}`} />
               ))}
             </span>
-            <span className="credit-pill__text only-desktop">{creditsLeft} of 5 left today</span>
-            <span className="credit-pill__text only-phone">{creditsLeft} of 5</span>
+            <span className="credit-pill__text only-desktop">
+              {unlimited ? "Unlimited · owner" : `${creditsLeft} of 5 left today`}
+            </span>
+            <span className="credit-pill__text only-phone">{unlimited ? "Unlimited" : `${creditsLeft} of 5`}</span>
           </span>
           {marked ? (
             <Link href={`/marked/${params.slug}-${page}`} className="btn btn-solid">
@@ -584,30 +606,36 @@ function WorkspaceInner() {
               <Glass tone="light" radius={14} bend={26} className="confirm__card">
                 <p className="confirm__title">Mark page {page}?</p>
                 <p className="confirm__text">
-                  Page {page} will be marked once, against this paper&rsquo;s own mark scheme. This uses 1 credit.
+                  Page {page} will be marked once, against this paper&rsquo;s own mark scheme.{" "}
+                  {unlimited ? "The owner account is not counted." : "This uses 1 credit."}
                 </p>
                 <div className="confirm__counts">
                   <div className="confirm__count">
                     Now
-                    <b>{creditsLeft} left</b>
+                    <b>{unlimited ? "Unlimited" : `${creditsLeft} left`}</b>
                   </div>
                   <div className="confirm__count">
                     After
-                    <b>{Math.max(0, creditsLeft - 1)} left</b>
+                    <b>{unlimited ? "Unlimited" : `${Math.max(0, creditsLeft - 1)} left`}</b>
                   </div>
                 </div>
                 <p className="confirm__note">
                   You will not be able to change this page&rsquo;s marks. If marking fails, your credit comes back.
                 </p>
                 <div className="confirm__actions">
-                  <button type="button" className="btn btn-solid confirm__mark" onClick={runMarking} disabled={creditsLeft === 0}>
+                  <button
+                  type="button"
+                  className="btn btn-solid confirm__mark"
+                  onClick={runMarking}
+                  disabled={!unlimited && creditsLeft === 0}
+                >
                     Mark · 1 credit
                   </button>
                   <button type="button" className="btn btn-outline" onClick={() => setMode("idle")}>
                     Not yet
                   </button>
                 </div>
-                {creditsLeft === 0 && (
+                {!unlimited && creditsLeft === 0 && (
                   <p className="confirm__note" style={{ color: "var(--red)" }}>
                     You have no credits left today. Marking resumes at 00:00.
                   </p>
@@ -701,7 +729,9 @@ function WorkspaceInner() {
             Mark this page · 1 credit
           </button>
         )}
-        <p className="ws-phone-bar__note">{creditsLeft} left today. Writing is free.</p>
+        <p className="ws-phone-bar__note">
+          {unlimited ? "Unlimited marking. Writing is free." : `${creditsLeft} left today. Writing is free.`}
+        </p>
       </div>
     </div>
   );

@@ -6,233 +6,384 @@ import { useEffect, useMemo, useState } from "react";
 import { AppShell, CreditPill, RequireUser } from "@/components/AppShell";
 import { SearchIcon } from "@/components/icons";
 import {
-  ALL_YEARS,
-  PAPER_COUNT_BY_SUBJECT,
   PAPERS,
+  PAPERS_BY_ID,
   SUBJECTS,
-  filterCatalogue,
+  SUBJECT_BY_ID,
   groupBySession,
-  paperLabel,
   paperSlug,
   type Paper,
-  type SessionId,
   type SubjectId,
 } from "@/lib/catalogue";
-import { readerHref } from "@/lib/paperLinks";
+import { paperFiles } from "@/lib/paperLinks";
 import { useStore } from "@/lib/store";
 
-const SESSION_NAMES: Record<SessionId, string> = { mj: "May/June", fm: "Feb/March", on: "Oct/Nov" };
+/** The three papers this build can open. */
+const LIVE_PAPERS = [2, 4, 6] as const;
+/** Named, but not in this build: listed so the shape of the exam is honest. */
+const LISTED_PAPERS: { number: number; name: string; tier: string }[] = [
+  { number: 1, name: "Multiple choice", tier: "Core" },
+  { number: 3, name: "Theory", tier: "Core" },
+  { number: 5, name: "Practical test", tier: "Paper 5" },
+];
+
+const MEMORY_KEY = "ypaper.chooser.v2";
+type Memory = {
+  subject?: SubjectId;
+  series?: Partial<Record<SubjectId, string>>;
+  zone?: Partial<Record<SubjectId, number>>;
+};
+
+const readMemory = (): Memory => {
+  try {
+    const raw = window.localStorage.getItem(MEMORY_KEY);
+    return raw ? (JSON.parse(raw) as Memory) : {};
+  } catch {
+    return {};
+  }
+};
 
 function ChooseInner() {
   const router = useRouter();
-  const { creditsLeft } = useStore();
+  const { creditsLeft, unlimited, marked, continueReading } = useStore();
+
   const [subject, setSubject] = useState<SubjectId>("chemistry");
-  const [year, setYear] = useState<number | "all">("all");
-  const [session, setSession] = useState<SessionId | "all">("all");
-  const [paperNo, setPaperNo] = useState<number | "all">("all");
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [seriesKey, setSeriesKey] = useState<string | null>(null);
+  const [zone, setZone] = useState<number | null>(null);
+  const [zoneOpen, setZoneOpen] = useState(false);
+  const [find, setFind] = useState("");
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [remembered, setRemembered] = useState<Memory>({});
+  const [loaded, setLoaded] = useState(false);
+
+  // what the student chose last time, so a returning visitor lands where they left
+  useEffect(() => {
+    const memory = readMemory();
+    setRemembered(memory);
+    if (memory.subject) setSubject(memory.subject);
+    setLoaded(true);
+  }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => setSearch(searchInput), 200);
-    return () => clearTimeout(t);
-  }, [searchInput]);
+    if (!loaded) return;
+    const next: Memory = {
+      subject,
+      series: { ...remembered.series, [subject]: seriesKey ?? undefined },
+      zone: { ...remembered.zone, ...(zone ? { [subject]: zone } : {}) },
+    };
+    setRemembered(next);
+    try {
+      window.localStorage.setItem(MEMORY_KEY, JSON.stringify(next));
+    } catch {
+      /* private mode: the screen still works, it just forgets */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, subject, seriesKey, zone]);
 
-  const results = useMemo(
-    () => filterCatalogue({ subjectId: subject, year, session, paper: paperNo, search }),
-    [subject, year, session, paperNo, search],
+  const groups = useMemo(() => groupBySession(PAPERS.filter((p) => p.subjectId === subject)), [subject]);
+  const active = useMemo(
+    () => groups.find((g) => g.key === seriesKey) ?? groups[0],
+    [groups, seriesKey],
   );
 
-  const groups = useMemo(() => groupBySession(results), [results]);
-  const total = PAPER_COUNT_BY_SUBJECT[subject];
-  const selected: Paper | undefined =
-    results.find((p) => p.id === selectedId) ?? results[0];
+  useEffect(() => {
+    if (!loaded) return;
+    const wanted = remembered.series?.[subject];
+    if (wanted && groups.some((g) => g.key === wanted)) setSeriesKey(wanted);
+    else setSeriesKey(groups[0]?.key ?? null);
+    // only when the subject changes or the first load settles
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subject, loaded]);
 
-  const countLine = search
-    ? `${results.length} ${results.length === 1 ? "result" : "results"} for “${search}”, newest first`
-    : year === "all" && session === "all" && paperNo === "all"
-      ? `Showing the newest of ${total} papers`
-      : `Showing ${results.length} of ${total} papers`;
+  const variants = useMemo(
+    () => Array.from(new Set(active?.papers.map((p) => p.variant) ?? [])).sort((a, b) => a - b),
+    [active],
+  );
 
-  const openPaper = () => {
-    if (!selected) return;
-    router.push(`/paper/${paperSlug(selected)}?page=1`);
+  const zoneNow = useMemo(() => {
+    if (zone && variants.includes(zone)) return zone;
+    const rememberedZone = remembered.zone?.[subject];
+    if (rememberedZone && variants.includes(rememberedZone)) return rememberedZone;
+    return variants[0] ?? 1;
+  }, [zone, variants, remembered.zone, subject]);
+
+  const subjects = useMemo(
+    () =>
+      SUBJECTS.map((s) => ({
+        ...s,
+        files: PAPERS.filter((p) => p.subjectId === s.id).length,
+      })),
+    [],
+  );
+
+  const years = useMemo(() => {
+    const map = new Map<number, typeof groups>();
+    for (const g of groups) {
+      if (!map.has(g.year)) map.set(g.year, []);
+      map.get(g.year)!.push(g);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[0] - a[0]);
+  }, [groups]);
+
+  const pick = (number: number): Paper | null => {
+    const inSeries = active?.papers.filter((p) => p.paper === number) ?? [];
+    if (!inSeries.length) return null;
+    return inSeries.find((p) => p.variant === zoneNow) ?? inSeries[0];
   };
+
+  const markedCount = (paper: Paper) => marked.filter((m) => m.paperId === paper.id).length;
+
+  const lastOpened = useMemo(() => {
+    const fromContinue = continueReading ? PAPERS_BY_ID[continueReading.paperId] : undefined;
+    if (fromContinue && fromContinue.subjectId === subject) {
+      return { paper: fromContinue, page: continueReading!.page };
+    }
+    const record = marked.find((m) => PAPERS_BY_ID[m.paperId]?.subjectId === subject);
+    if (record) {
+      const paper = PAPERS_BY_ID[record.paperId];
+      if (paper) return { paper, page: record.page };
+    }
+    return null;
+  }, [continueReading, marked, subject]);
+
+  const open = (paper: Paper) => {
+    if (!paperFiles(paper)) return;
+    setZone(paper.variant);
+    router.push(`/paper/${paperSlug(paper)}?page=1`);
+  };
+
+  const syllabus = active?.papers[0]?.syllabus ?? SUBJECT_BY_ID[subject].syllabus;
+  const paperTypes = SUBJECT_BY_ID[subject].paperTypes;
+  const nameFor = (number: number) => paperTypes.find((t) => t.number === number)?.name ?? "";
+
+  if (!active) {
+    return (
+      <AppShell>
+        <div className="chooser">
+          <p className="chooser__empty">No papers in this subject yet.</p>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>
-      <div className="choose">
-        <div className="choose__head">
-          <h1 className="page-title">Choose a paper</h1>
-          <CreditPill credits={creditsLeft} />
-        </div>
+      <div className="chooser">
+        {/* the subject: always three, always in the same order */}
+        <div className="chooser__tabs">
+          <div className="tabs-glass liquid" role="tablist" aria-label="Subject">
+            {subjects.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                role="tab"
+                aria-selected={subject === s.id}
+                className={`tabs-glass__tab ${subject === s.id ? "is-active" : ""}`}
+                onClick={() => {
+                  setSubject(s.id);
+                  setZone(null);
+                  setZoneOpen(false);
+                }}
+              >
+                {s.name} {s.syllabus}
+              </button>
+            ))}
+          </div>
+          <p className="chooser__under">A*–G syllabus · {papersWord(groups)}</p>
 
-        <div className="subject-tabs" role="tablist" aria-label="Subject">
-          {SUBJECTS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              aria-selected={subject === s.id}
-              className={`subject-tab ${subject === s.id ? "is-active" : ""}`}
-              onClick={() => setSubject(s.id)}
-            >
-              {s.name} {s.syllabus} <span>· {PAPER_COUNT_BY_SUBJECT[s.id]}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="filters liquid">
-          <label className={`pill-select ${year !== "all" ? "is-on" : ""}`}>
-            <select
-              aria-label="Year"
-              value={String(year)}
-              onChange={(e) => setYear(e.target.value === "all" ? "all" : Number(e.target.value))}
-            >
-              <option value="all">All years</option>
-              {ALL_YEARS.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className={`pill-select ${session !== "all" ? "is-on" : ""}`}>
-            <select
-              aria-label="Session"
-              value={session}
-              onChange={(e) => setSession(e.target.value as SessionId | "all")}
-            >
-              <option value="all">All sessions</option>
-              {(Object.keys(SESSION_NAMES) as SessionId[]).map((s) => (
-                <option key={s} value={s}>
-                  {SESSION_NAMES[s]}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className={`pill-select ${paperNo !== "all" ? "is-on" : ""}`}>
-            <select
-              aria-label="Paper"
-              value={String(paperNo)}
-              onChange={(e) => setPaperNo(e.target.value === "all" ? "all" : Number(e.target.value))}
-            >
-              <option value="all">All papers</option>
-              <option value="2">Paper 2</option>
-              <option value="4">Paper 4</option>
-              <option value="6">Paper 6</option>
-            </select>
-          </label>
-
-          <div className="search-field">
-            <SearchIcon />
+          {/* the one shortcut: a code takes you to the series that holds it */}
+          <label className="code-search">
+            <SearchIcon size={14} />
             <input
               type="search"
-              placeholder="Search a code, a year or a topic"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              aria-label="Search papers"
+              value={find}
+              placeholder="Have the code? 0620/42"
+              aria-label="Find a paper by its code"
+              onChange={(event) => {
+                const value = event.target.value.trim();
+                setFind(value);
+                setHighlight(null);
+                if (value.length < 4) return;
+                const hit = PAPERS.find(
+                  (p) =>
+                    p.subjectId === subject &&
+                    (p.code.replace("/", "").toLowerCase() === value.replace(/[\s/]/g, "").toLowerCase() ||
+                      p.code.toLowerCase().startsWith(value.toLowerCase())),
+                );
+                if (!hit) return;
+                setSeriesKey(`${hit.sessionId}-${hit.year}`);
+                setZone(hit.variant);
+                setHighlight(hit.id);
+              }}
             />
-          </div>
+          </label>
         </div>
 
-        <p className="count-line">{countLine}</p>
-
-        <div className="choose__grid">
-          <div>
-            {groups.length === 0 && (
-              <div className="choose__empty">
-                No paper matches that. Try another year, session or code.
-              </div>
-            )}
-
-            {groups.map((g) => (
-              <section className="session" key={g.key}>
-                <div className="session__head">
-                  <h2 className="session__title">{g.label}</h2>
-                  <span className="session__count">{g.papers.length} papers</span>
-                </div>
-                <div className="paper-list">
-                  {g.papers.map((p) => (
+        {/* the series rail, newest first, grouped by year */}
+        <aside className="rail liquid" aria-label="Examination series">
+          <p className="rail__caps">Series</p>
+          <div className="rail__scroll">
+            {years.map(([year, list]) => (
+              <div key={year} className="rail__year">
+                <p className="rail__year-label">{year}</p>
+                {list.map((g) => {
+                  const isNew = g === groups[0];
+                  return (
                     <button
-                      key={p.id}
+                      key={g.key}
                       type="button"
-                      className={`paper-item ${selected?.id === p.id ? "is-selected" : ""}`}
-                      onClick={() => setSelectedId(p.id)}
+                      className={`rail__row ${g.key === active.key ? "is-active" : ""}`}
+                      aria-current={g.key === active.key ? "true" : undefined}
+                      onClick={() => {
+                        setSeriesKey(g.key);
+                        setZoneOpen(false);
+                      }}
                     >
-                      <span className="paper-item__code">{p.code}</span>
-                      <span className="paper-item__name">
-                        {paperLabel(p)} · variant {p.variant}
-                      </span>
-                      <span className="paper-item__session">{p.sessionLabel}</span>
+                      <span className="rail__name">{g.label}</span>
+                      {isNew && g.key !== active.key && <span className="rail__new">new</span>}
+                      <span className="rail__count">{g.papers.length}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          <p className="rail__foot">
+            {groups.length} series · newest first
+          </p>
+        </aside>
+
+        <main className="chooser__main">
+          <div className="choices__head">
+            <div className="choices__title-block">
+              <h1 className="choices__title">{active.label}</h1>
+              <p className="choices__meta">
+                {active.papers.length} {active.papers.length === 1 ? "file" : "files"} in this series · newest first
+              </p>
+              {lastOpened && (
+                <p className="choices__last">
+                  Last opened:{" "}
+                  <Link href={`/paper/${paperSlug(lastOpened.paper)}?page=${lastOpened.page}`}>
+                    Paper {lastOpened.paper.paper} · page {lastOpened.page}
+                  </Link>
+                </p>
+              )}
+            </div>
+
+            <div
+              className={`variant ${zoneOpen ? "is-open" : ""}`}
+              hidden={variants.length < 2}
+            >
+              <p className="variant__line">
+                Variant {zoneNow} of {variants.length}
+                <button type="button" className="variant__change" onClick={() => setZoneOpen((o) => !o)}>
+                  change
+                </button>
+              </p>
+              <p className="variant__hint">the same paper, another zone</p>
+              {zoneOpen && (
+                <div className="variant__chips" role="group" aria-label="Zone">
+                  {variants.map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      className={`variant__chip ${v === zoneNow ? "is-active" : ""}`}
+                      onClick={() => {
+                        setZone(v);
+                        setZoneOpen(false);
+                      }}
+                    >
+                      v{v}
                     </button>
                   ))}
                 </div>
-              </section>
+              )}
+            </div>
+          </div>
+
+          <div className="choices__list">
+            {LIVE_PAPERS.map((number) => {
+              const paper = pick(number);
+              const count = paper ? markedCount(paper) : 0;
+              const fallback = paper && paper.variant !== zoneNow;
+              return (
+                <button
+                  key={number}
+                  type="button"
+                  className={`crow ${paper ? "" : "is-missing"} ${paper && highlight === paper.id ? "is-found" : ""}`}
+                  onClick={() => paper && open(paper)}
+                  disabled={!paper}
+                >
+                  <span className="crow__left">
+                    <span className="crow__name">
+                      Paper {number} <span className="crow__tier">{nameFor(number)}</span>
+                    </span>
+                    <span className="crow__code">
+                      {paper ? paper.code : `${syllabus}/0${number}${zoneNow}`}
+                      {fallback && paper ? ` · the file we hold is variant ${paper.variant}` : ""}
+                    </span>
+                  </span>
+                  <span className="crow__right">
+                    {!paper ? (
+                      <span className="crow__status">No file in this series</span>
+                    ) : count ? (
+                      <span className="crow__marked">
+                        <b>
+                          {count} / {paper.pages}
+                        </b>
+                        <span className="only-desktop"> marked</span>
+                      </span>
+                    ) : (
+                      <>
+                        <span className="crow__status only-desktop">Not started</span>
+                        <span className="crow__status only-phone">Open</span>
+                      </>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+
+            <p className="choices__divider">Listed, not written here</p>
+
+            {LISTED_PAPERS.map((p) => (
+              <div key={p.number} className="crow crow--listed">
+                <span className="crow__left">
+                  <span className="crow__name">
+                    Paper {p.number} <span className="crow__tier">{p.name}</span>
+                    {p.number !== 5 && <span className="crow__tier"> ({p.tier})</span>}
+                  </span>
+                  <span className="crow__code">
+                    {syllabus}/0{p.number}
+                    {zoneNow}
+                  </span>
+                </span>
+                <span className="crow__right">
+                  <span className="crow__chip">not written here</span>
+                </span>
+              </div>
             ))}
           </div>
 
-          <aside className="selected-panel liquid" aria-live="polite">
-            <p className="caps">Selected</p>
-            {selected ? (
-              <>
-                <p className="selected-panel__code">
-                  {selected.subjectName} {selected.code}
-                </p>
-                <p className="selected-panel__meta">
-                  {paperLabel(selected)} · {selected.sessionLabel} · {selected.pages} pages. You can write on every
-                  page for free. Marking a page costs 1 credit.
-                </p>
-                <div className="selected-panel__credits">
-                  <span className="dots dots--sm" aria-hidden>
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <span key={n} className={`dot ${n <= creditsLeft ? "is-filled" : ""}`} />
-                    ))}
-                  </span>
-                  <span>
-                    You have <b>{creditsLeft} credits</b> left today.{" "}
-                    {creditsLeft > 0
-                      ? `Enough to mark ${creditsLeft} ${creditsLeft === 1 ? "page" : "pages"}.`
-                      : "Marking resumes after 00:00. You can still write."}
-                  </span>
-                </div>
-                <div className="selected-panel__actions">
-                  <button type="button" className="btn btn-solid" onClick={openPaper}>
-                    Write &amp; mark
-                  </button>
-                  {(() => {
-                    const href = readerHref(selected);
-                    return href ? (
-                      <Link className="btn btn-outline" href={href}>
-                        Read the paper
-                      </Link>
-                    ) : (
-                      <span className="selected-panel__nolink">
-                        No file is linked for this paper yet.
-                      </span>
-                    );
-                  })()}
-                </div>
-              </>
-            ) : (
-              <p className="small muted">Choose a paper to see its pages and cost.</p>
-            )}
-          </aside>
-        </div>
+          <p className="chooser__note">
+            Papers 2, 4 and 6 for {SUBJECT_BY_ID[subject].name} {syllabus}, every series PMT has posted, every variant we
+            hold. Files open in the reader and are marked against their own mark scheme. Papers and mark schemes stay
+            the copyright of Physics &amp; Maths Tutor and Cambridge International — see <Link href="/terms">terms</Link>.
+          </p>
+        </main>
 
-        <p className="small muted" style={{ marginTop: 22 }}>
-          {PAPERS.length} real extended papers across Chemistry 0620, Biology 0610 and Physics 0625: Paper 2, Paper 4
-          and Paper 6, every variant, {ALL_YEARS[0]} back to {ALL_YEARS[ALL_YEARS.length - 1]}. That is everything PMT
-          has posted; a newer series appears here on the next build, once its files can be opened. Every file opens in the
-          reader. Papers and mark schemes are hosted by Physics &amp; Maths Tutor and remain their copyright and
-          Cambridge International&rsquo;s — see <Link href="/terms">terms</Link>.
-        </p>
+        <div className="chooser__pill">
+          <CreditPill credits={creditsLeft} unlimited={unlimited} />
+        </div>
       </div>
     </AppShell>
   );
+}
+
+function papersWord(groups: { papers: Paper[] }[]): string {
+  const all = groups.flatMap((g) => g.papers);
+  const choices = new Set(all.map((p) => `${p.year}-${p.sessionId}-${p.paper}`)).size;
+  return `${all.length} files · ${choices} papers after the variant collapse`;
 }
 
 export default function ChoosePaperPage() {

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { bearer, identityFrom } from "@/lib/serverIdentity";
+import { charge, refund } from "@/lib/quota";
 import type { MarkResult, MarkRow, MarkState } from "@/lib/marking";
 
 export const runtime = "nodejs";
@@ -384,6 +386,43 @@ export async function POST(request: Request) {
   const mime = `image/${match[1]}`;
   const data = match[2];
 
+  // who is asking is decided by the signed token, never by the page
+  const who = await identityFrom(request);
+  if (!who) {
+    return NextResponse.json(
+      {
+        error: "sign_in_required",
+        message: "Sign in to mark a page. Reading and writing are free without an account.",
+      },
+      { status: 401 },
+    );
+  }
+
+  // one credit a page, counted here before any model is asked; the owner is not counted
+  const token = bearer(request);
+  let charged = false;
+  let left: number | "unlimited" = "unlimited";
+  if (!who.owner && token) {
+    const spend = await charge(who.uid, token);
+    if (!spend.ok) {
+      const empty = spend.reason === "empty";
+      return NextResponse.json(
+        {
+          error: empty ? "no_credits" : "credit_error",
+          message: empty
+            ? "That is all five credits for today. Writing is still free; marking comes back after midnight."
+            : "The credit could not be recorded, so nothing was marked and nothing was charged.",
+        },
+        { status: empty ? 402 : 503 },
+      );
+    }
+    charged = true;
+    left = spend.remaining;
+  }
+  const giveBack = async () => {
+    if (charged && token) await refund(who.uid, token);
+  };
+
   // start somewhere different each time, so every key shares the load, then walk
   // the list until one of them marks the page
   const now = Date.now();
@@ -429,6 +468,7 @@ export async function POST(request: Request) {
   }
 
   if (lastStatus !== 200) {
+    await giveBack();
     const quota = RATE_LIMIT.has(lastStatus);
     return NextResponse.json(
       {
@@ -451,6 +491,7 @@ export async function POST(request: Request) {
       const from = text.indexOf("{");
       const to = text.lastIndexOf("}");
       if (from < 0 || to <= from) {
+        await giveBack();
         return NextResponse.json(
           { error: "marking_failed", message: "y-Paper's AI sent something unreadable. Nothing was charged." },
           { status: 502 },
@@ -459,8 +500,9 @@ export async function POST(request: Request) {
       parsed = JSON.parse(text.slice(from, to + 1));
     }
 
-    return NextResponse.json({ result: coerce(input, parsed) });
+    return NextResponse.json({ result: coerce(input, parsed), credits: left });
   } catch {
+    await giveBack();
     return NextResponse.json(
       { error: "marking_failed", message: "y-Paper's AI sent something unreadable. Nothing was charged." },
       { status: 502 },

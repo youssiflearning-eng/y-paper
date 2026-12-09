@@ -82,7 +82,7 @@ function CreditDemo() {
 }
 
 export function CreditsSection() {
-  const { user, creditsLeft, countdownLabel, resetLabel } = useStore();
+  const { user, creditsLeft, countdownLabel, resetLabel, unlimited } = useStore();
 
   return (
     <section id="credits" className="credits">
@@ -102,7 +102,15 @@ export function CreditsSection() {
             <p className="small muted">Credits come back every day. Unused credits do not carry over.</p>
             {user && (
               <p className="credits__you">
-                You have <b>{creditsLeft} of 5</b> left today. New credits at {resetLabel}, in {countdownLabel}.
+                {unlimited ? (
+                  <>
+                    You have <b>unlimited</b> marking on this account. Everyone else gets five pages a day.
+                  </>
+                ) : (
+                  <>
+                    You have <b>{creditsLeft} of 5</b> left today. New credits at {resetLabel}, in {countdownLabel}.
+                  </>
+                )}
               </p>
             )}
           </Reveal>

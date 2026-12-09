@@ -20,7 +20,7 @@ function rank(score: number, total: number) {
 }
 
 function DashboardInner() {
-  const { user, creditsLeft, resetLabel, countdownLabel, continueReading, marked, setContinue } = useStore();
+  const { user, creditsLeft, unlimited, resetLabel, countdownLabel, continueReading, marked, setContinue } = useStore();
   const [entered, setEntered] = useState(false);
   const [dotCount, setDotCount] = useState(0);
 
@@ -65,16 +65,19 @@ function DashboardInner() {
           <section className="dash__card dash__credits liquid" aria-label="Today's credits">
             <p className="caps">Today&rsquo;s credits</p>
             <div className="dots dots--lg" style={{ marginTop: 4 }}>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <span
-                  key={n}
-                  className={`dot ${n <= dotCount ? "is-filled" : ""}`}
-                />
-              ))}
+              {unlimited ? (
+                <span className="dot is-filled" />
+              ) : (
+                [1, 2, 3, 4, 5].map((n) => (
+                  <span key={n} className={`dot ${n <= dotCount ? "is-filled" : ""}`} />
+                ))
+              )}
             </div>
-            <p className="dash__credits-count">{creditsLeft} of 5 left</p>
+            <p className="dash__credits-count">{unlimited ? "Unlimited" : `${creditsLeft} of 5 left`}</p>
             <p className="dash__credits-line">
-              1 credit = 1 corrected page. New credits at {resetLabel}, in {countdownLabel}.
+              {unlimited
+                ? "The owner account is never counted. Every page can be marked."
+                : `1 credit = 1 corrected page. New credits at ${resetLabel}, in ${countdownLabel}.`}
             </p>
           </section>
 

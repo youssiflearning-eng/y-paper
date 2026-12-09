@@ -16,7 +16,7 @@ import { useStore } from "@/lib/store";
 function MarkedInner() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { creditsLeft, marked, ink, setContinue } = useStore();
+  const { creditsLeft, unlimited, marked, ink, setContinue } = useStore();
   const rawId = decodeURIComponent(String(params.id));
   const page = Number(rawId.split("-").pop());
   const slug = rawId.split("-").slice(0, -1).join("-");
@@ -96,8 +96,10 @@ function MarkedInner() {
                 <span key={n} className={`dot ${n <= creditsLeft ? "is-filled" : ""}`} />
               ))}
             </span>
-            <span className="credit-pill__text only-desktop">{creditsLeft} of 5 left today</span>
-            <span className="credit-pill__text only-phone">{creditsLeft} of 5</span>
+            <span className="credit-pill__text only-desktop">
+              {unlimited ? "Unlimited · owner" : `${creditsLeft} of 5 left today`}
+            </span>
+            <span className="credit-pill__text only-phone">{unlimited ? "Unlimited" : `${creditsLeft} of 5`}</span>
           </span>
           <button type="button" className="btn btn-solid" onClick={() => router.push(nextHref)}>
             Next page

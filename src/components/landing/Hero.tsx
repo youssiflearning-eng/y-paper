@@ -144,8 +144,7 @@ export function Hero() {
 
           <div className="hero__actions">
             <Link href={user ? "/papers" : "/signin"} className="btn btn-white btn-lg hero__google">
-              <GoogleG size={19} />
-              Continue with Google
+              {user ? "Choose a paper" : <><GoogleG size={19} /> Continue with Google</>}
             </Link>
             <a href="#marked" className="btn btn-outline btn-lg">
               See a marked page
@@ -199,7 +198,7 @@ export function MobileCta() {
   return (
     <div className={`mobile-cta ${visible ? "is-on" : ""}`} aria-hidden={!visible}>
       <Link href={user ? "/papers" : "/signin"} className="btn btn-solid btn-lg">
-        Continue with Google
+        {user ? "Choose a paper" : "Continue with Google"}
       </Link>
       <p>5 free pages every day · no card needed</p>
     </div>

@@ -1,4 +1,4 @@
-import type { SVGProps } from "react";
+import type { ReactNode, SVGProps } from "react";
 
 export function GoogleG({ size = 18, ...rest }: { size?: number } & SVGProps<SVGSVGElement>) {
   return (
@@ -87,64 +87,85 @@ export function PlusMinus({ open }: { open?: boolean }) {
   );
 }
 
-export function PenIcon({ size = 16 }: { size?: number }) {
+type IconProps = { size?: number; strokeWidth?: number };
+
+function Glyph({ size = 16, strokeWidth = 1.8, children }: IconProps & { children: ReactNode }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden>
-      <path d="M13.6 2.9l3.5 3.5-9.7 9.7-4.4.9.9-4.4 9.7-9.7z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M12.1 4.4l3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {children}
     </svg>
   );
 }
 
-export function HandIcon({ size = 16 }: { size?: number }) {
+/** A pencil, nib down, drawn so the tip reads at 13px. */
+export function PenIcon({ size = 16, strokeWidth = 1.7 }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden>
-      <path
-        d="M6.6 9.4V5.1a1.2 1.2 0 0 1 2.4 0v3.5m0-.4V3.9a1.2 1.2 0 0 1 2.4 0v4.6m0-.3V4.7a1.2 1.2 0 0 1 2.4 0v6.1c0 3-1.9 5.2-4.7 5.2-2.4 0-3.6-1.1-4.7-3.2L3.3 9.6a1.2 1.2 0 0 1 2-1.3l1.3 1.7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+    <Glyph size={size} strokeWidth={strokeWidth}>
+      <path d="M4 20h4L20 8a2.83 2.83 0 0 0-4-4L4 16v4Z" />
+      <path d="M14.5 5.5 18.5 9.5" />
+      <path d="M4 20 8 16" opacity="0.55" />
+    </Glyph>
   );
 }
 
-export function TextIcon({ size = 16 }: { size?: number }) {
+/** Four arrows out from the centre: the page moves, the ink stays. */
+export function HandIcon({ size = 16, strokeWidth = 1.7 }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden>
-      <path d="M3.6 4.2h12.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M10 4.2v11.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M7.2 15.8h5.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
+    <Glyph size={size} strokeWidth={strokeWidth}>
+      <path d="M12 3v18M3 12h18" />
+      <path d="m8 7 4-4 4 4M8 17l4 4 4-4M7 8l-4 4 4 4M17 8l4 4-4 4" />
+    </Glyph>
   );
 }
 
-export function EraserIcon({ size = 16 }: { size?: number }) {
+/** A capital T with a baseline: typed text in handwriting. */
+export function TextIcon({ size = 16, strokeWidth = 1.7 }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden>
-      <path d="M3.2 12.6l6.9-6.9a1.6 1.6 0 0 1 2.3 0l2.3 2.3a1.6 1.6 0 0 1 0 2.3l-5.3 5.3H5.3l-2.1-2.1a1.6 1.6 0 0 1 0-.9z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M7.4 8.4l4.9 4.9" fill="none" stroke="currentColor" strokeWidth="1.6" />
-    </svg>
+    <Glyph size={size} strokeWidth={strokeWidth}>
+      <path d="M4 6.5V5h16v1.5" />
+      <path d="M12 5v15" />
+      <path d="M9 20h6" />
+    </Glyph>
   );
 }
 
-export function UndoIcon({ size = 16 }: { size?: number }) {
+/** An eraser resting on the line it is about to clear. */
+export function EraserIcon({ size = 16, strokeWidth = 1.7 }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden>
-      <path d="M6.8 6.2H12a4.4 4.4 0 0 1 0 8.8H8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-      <path d="M9 3.4L5.9 6.4 9 9.3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <Glyph size={size} strokeWidth={strokeWidth}>
+      <path d="M8.5 21H21" />
+      <path d="M7 21 2.7 16.7a2 2 0 0 1 0-2.8l9.6-9.6a2 2 0 0 1 2.8 0l4.3 4.3a2 2 0 0 1 0 2.8L14 21" />
+      <path d="m5 14 6 6" />
+    </Glyph>
   );
 }
 
-export function ZoomIcon({ size = 16 }: { size?: number }) {
+export function UndoIcon({ size = 16, strokeWidth = 1.8 }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden>
-      <circle cx="8.6" cy="8.6" r="5.1" fill="none" stroke="currentColor" strokeWidth="1.7" />
-      <path d="M12.5 12.5l4 4M6.3 8.6h4.6M8.6 6.3v4.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-    </svg>
+    <Glyph size={size} strokeWidth={strokeWidth}>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </Glyph>
+  );
+}
+
+export function ZoomIcon({ size = 16, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <Glyph size={size} strokeWidth={strokeWidth}>
+      <circle cx="10.5" cy="10.5" r="7" />
+      <path d="m21 21-4.9-4.9" />
+      <path d="M7.8 10.5h5.4M10.5 7.8v5.4" />
+    </Glyph>
   );
 }
 

@@ -23,6 +23,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { firebaseConfigured, firebaseMissing, getDb, getFbAuth } from "./firebase";
+import { isOwnerEmail } from "./owner";
 import type { MarkResult } from "./marking";
 
 export type Stroke = {
@@ -66,6 +67,12 @@ type Store = {
   signOut: () => Promise<void>;
   credits: Credits;
   creditsLeft: number;
+  /** signed in as the account that owns the site: no daily limit, plus /admin */
+  isOwner: boolean;
+  unlimited: boolean;
+  /** the Firebase token the server checks, refreshed on every request */
+  getIdToken: () => Promise<string | null>;
+  applyCredits: (remaining: number) => void;
   nextResetAt: number;
   resetLabel: string;
   countdownLabel: string;
@@ -337,6 +344,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // --- credits ----------------------------------------------------------
   const spendCredit = useCallback(
     async (label: string) => {
+      // the owner account has no daily limit, and nothing is written for it
+      if (isOwnerEmail(fbUser?.email)) return true;
       const db = getDb();
       if (!db || !uid) return false;
       const userRef = doc(db, "users", uid);
@@ -359,8 +368,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
     },
-    [uid],
+    [uid, fbUser?.email],
   );
+
+  const applyCredits = useCallback((remaining: number) => {
+    setCredits((prev) => ({ ...prev, remaining: Math.max(0, remaining) }));
+  }, []);
+
+  const getIdToken = useCallback(async () => {
+    const auth = getFbAuth();
+    const person = auth?.currentUser;
+    if (!person) return null;
+    try {
+      return await person.getIdToken();
+    } catch {
+      return null;
+    }
+  }, []);
 
   // --- ink --------------------------------------------------------------
   const getInk = useCallback((paperId: string, page: number) => ink[`${paperId}:${page}`] ?? [], [ink]);
@@ -445,6 +469,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
   }, [uid]);
 
+  const isOwner = isOwnerEmail(fbUser?.email);
   const nextResetAt = credits.resetAt;
   const remainingMs = Math.max(0, nextResetAt - now);
   const hours = Math.floor(remainingMs / 3_600_000);
@@ -472,6 +497,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       signOut,
       credits,
       creditsLeft: credits.remaining,
+      isOwner,
+      unlimited: isOwner,
+      getIdToken,
+      applyCredits,
       nextResetAt,
       resetLabel,
       countdownLabel,
@@ -498,6 +527,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signOut,
       credits,
+      isOwner,
+      getIdToken,
+      applyCredits,
       nextResetAt,
       resetLabel,
       countdownLabel,

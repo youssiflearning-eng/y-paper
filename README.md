@@ -112,9 +112,26 @@ users/{uid}/marked/{paper}  the marked result of one page, written once
 ```
 
 `firestore.rules` in this repo is the rule set: a signed-in person may read and write only
-their own uid. Deploy it with `firebase deploy --only firestore:rules`, or paste it into
+their own uid, and inside their own document the credit count may only go down, or reset to
+five on a new day — never up, and never with an `unlimited` flag. Deploy it with
+`firebase deploy --only firestore:rules`, or paste it into
 **Firestore Database → Rules**. The browser keeps a persistent cache, so writing works
 offline and syncs when the connection returns.
+
+Credits are charged on the server, not in the page. Every mark request carries the
+Firebase ID token from the browser; `src/lib/serverIdentity.ts` checks its signature against
+Google's published keys, and `src/lib/quota.ts` takes one credit from that person's own
+record before any model is asked, refunding it if every channel fails. The counter is read
+back with a ceiling of five, so a document edited by hand earns nothing: at most five pages
+a day, whatever it says.
+
+### The owner account
+
+`youssif.a.ibrahim@gmail.com` is the account that runs y-Paper, set in
+`NEXT_PUBLIC_OWNER_EMAILS` (comma separated) or in `src/lib/owner.ts`. That account is never
+counted, and it is the only account that can open `/admin`. The list is compiled into the
+build and re-checked on the server against the verified token, so nothing in the browser can
+give anyone else the flag. Everyone else stays at five pages a day.
 
 Three things have to be true in the Firebase console for sign-in to work in production:
 

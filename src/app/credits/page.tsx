@@ -6,7 +6,7 @@ import { Glass, MintStage } from "@/components/Glass";
 import { useStore } from "@/lib/store";
 
 function CreditsInner() {
-  const { creditsLeft, credits, resetLabel, countdownLabel } = useStore();
+  const { creditsLeft, credits, resetLabel, countdownLabel, unlimited } = useStore();
 
   return (
     <AppShell>
@@ -22,18 +22,20 @@ function CreditsInner() {
           <p className="caps">Today</p>
           <Glass tone="light" radius={999} bend={26} className="cr-pill">
             <div className="dots dots--lg">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <span key={n} className={`dot ${n <= creditsLeft ? "is-filled" : ""}`} />
-              ))}
+              {unlimited ? (
+                <span className="dot is-filled" />
+              ) : (
+                [1, 2, 3, 4, 5].map((n) => <span key={n} className={`dot ${n <= creditsLeft ? "is-filled" : ""}`} />)
+              )}
             </div>
           </Glass>
-          <p className="cr-big">
-            {creditsLeft} of 5 left{creditsLeft === 0 ? `. Back at 00:00` : ` today`}
-          </p>
+          <p className="cr-big">{unlimited ? "Unlimited" : `${creditsLeft} of 5 left${creditsLeft === 0 ? ". Back at 00:00" : " today"}`}</p>
           <p className="cr-line">
-            {creditsLeft === 0
-              ? `New credits arrive at ${resetLabel}, in ${countdownLabel}. You can still write and read your marked pages.`
-              : `1 credit = 1 corrected page. New credits at ${resetLabel}, in ${countdownLabel}.`}
+            {unlimited
+              ? "This is the account that runs y-Paper, so marking is never counted. Everyone else gets five pages a day."
+              : creditsLeft === 0
+                ? `New credits arrive at ${resetLabel}, in ${countdownLabel}. You can still write and read your marked pages.`
+                : `1 credit = 1 corrected page. New credits at ${resetLabel}, in ${countdownLabel}.`}
           </p>
           {creditsLeft === 0 ? (
             <Link href="/papers" className="btn btn-mint-quiet" style={{ width: "fit-content", cursor: "pointer" }}>

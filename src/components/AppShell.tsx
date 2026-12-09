@@ -14,6 +14,17 @@ const NAV = [
   { href: "/credits", label: "Credits", tab: "Credits" },
 ];
 
+/** Only the account that runs the site can load /admin; the link appears for it alone. */
+export function AdminLink() {
+  const { isOwner } = useStore();
+  if (!isOwner) return null;
+  return (
+    <Link href="/admin" className="side__item side__item--admin">
+      Admin
+    </Link>
+  );
+}
+
 export function Splash() {
   return (
     <div className="splash" aria-busy="true" aria-live="polite">
@@ -42,15 +53,17 @@ export function RequireUser({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-export function CreditPill({ credits }: { credits: number }) {
+export function CreditPill({ credits, unlimited = false }: { credits: number; unlimited?: boolean }) {
   return (
     <RimSurface className="credit-pill" style={{ borderRadius: 999 }}>
       <span className="dots dots--sm" aria-hidden>
-        {[1, 2, 3, 4, 5].map((n) => (
-          <span key={n} className={`dot ${n <= credits ? "is-filled" : ""}`} />
-        ))}
+        {unlimited ? (
+          <span className="dot is-filled" />
+        ) : (
+          [1, 2, 3, 4, 5].map((n) => <span key={n} className={`dot ${n <= credits ? "is-filled" : ""}`} />)
+        )}
       </span>
-      <span className="credit-pill__text">{credits} of 5 left today</span>
+      <span className="credit-pill__text">{unlimited ? "Unlimited · owner" : `${credits} of 5 left today`}</span>
     </RimSurface>
   );
 }
@@ -74,9 +87,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {n.label}
             </Link>
           ))}
+          <AdminLink />
         </nav>
         <div className="side__foot">
-          <button type="button" className="side__user" onClick={signOut}>
+          <button type="button" className="side__user" onClick={signOut} title="Sign out">
             <span className="avatar">{user?.name?.[0] ?? "Y"}</span>
             <span>{user?.name ?? "Youssif"}</span>
           </button>
