@@ -93,9 +93,12 @@ const NOT_VISION = /(whisper|tts|embed|guard|rerank|safety|moderation)/i;
 function scoreGoogle(id: string): number {
   let score = 0;
   if (/flash/i.test(id)) score += 40;
-  if (/lite/i.test(id)) score -= 12;
+  if (/lite/i.test(id)) score -= 4;
   if (/pro/i.test(id)) score += 8;
   if (/(exp|preview|experimental|thinking|tts|image)/i.test(id)) score -= 30;
+  // the plain GA names are the ones a free key can actually call; the newest
+  // preview is often the one that answers 429 RESOURCE_EXHAUSTED
+  if (/^gemini-\d+(\.\d+)?-flash$/.test(id)) score += 18;
   const version = /(\d+(?:\.\d+)?)/.exec(id);
   if (version) score += Math.min(9, Number(version[1]));
   return score;
@@ -122,10 +125,13 @@ function rank(service: Service, ids: string[]): string[] {
   if (service.kind === "google") {
     return clean.filter((id) => /gemini/i.test(id) && !GOOGLE_NO.test(id)).sort((a, b) => scoreGoogle(b) - scoreGoogle(a));
   }
-  const vision = clean.filter((id) => VISION.test(id) && !NOT_VISION.test(id));
-  // a text-only model cannot read a page, so if nothing looks multimodal the
-  // service is left out rather than guessed at
-  return vision.sort((a, b) => scoreVision(b) - scoreVision(a));
+  const usable = clean.filter((id) => !NOT_VISION.test(id));
+  const vision = usable.filter((id) => VISION.test(id)).sort((a, b) => scoreVision(b) - scoreVision(a));
+  // a name that cannot take an image answers 400 in a fifth of a second, so a
+  // service's other models are worth keeping behind the vision ones: a model
+  // list we filter too hard is a service we never use at all
+  const rest = usable.filter((id) => !VISION.test(id)).sort((a, b) => scoreVision(b) - scoreVision(a));
+  return [...vision, ...rest];
 }
 
 export async function discover(service: Service): Promise<string[]> {
@@ -223,7 +229,7 @@ export async function aiTargets(): Promise<Target[]> {
       wanted.splice(wanted.indexOf(fastest), 1);
       wanted.unshift(fastest);
     }
-    for (const model of wanted.slice(0, 4)) {
+    for (const model of wanted.slice(0, 5)) {
       for (const key of service.keys) {
         out.push({ kind: service.kind, key, base: service.base, model });
       }
@@ -236,15 +242,23 @@ export async function aiTargets(): Promise<Target[]> {
 export const RETRY_ON = new Set([400, 401, 403, 404, 405, 408, 409, 410, 413, 415, 422, 429, 500, 502, 503, 504]);
 export const RATE_LIMIT = new Set([429, 503]);
 
-/** names a service has just refused as missing, so the next page skips them */
-export const DEAD = new Set<string>();
+/** names a service has just refused as missing, for a few minutes only */
+export const DEAD = new Map<string, number>();
+export const DEAD_MS = 3 * 60_000;
+export function isDead(t: Target, now = Date.now()): boolean {
+  const until = DEAD.get(targetId(t));
+  if (!until) return false;
+  if (until > now) return true;
+  DEAD.delete(targetId(t));
+  return false;
+}
 
 /** the model that answered fastest last time, per service: asked first next time */
 export const FASTEST = new Map<string, string>();
 
 /** a target that has just run out of quota is left alone for a minute */
 export const COOLED = new Map<string, number>();
-export const COOLDOWN_MS = 60_000;
+export const COOLDOWN_MS = 45_000;
 
 /** one page never waits on more than this many targets, or for longer than this
  *  (a target that is out of quota answers in a few hundred milliseconds, so a
