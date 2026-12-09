@@ -64,15 +64,15 @@ export function syllabusIncludesYear(years: string, year: number) {
 /** Assessment ranges and paper combinations checked against the linked syllabus versions.
  * Science and mathematics use different Extended grade ranges; never assume one scale.
  */
-export type TierDescription = { core:string; extended:string; corePapers:string; extendedPapers:string; family:"science"|"math"|"international-math" };
+export type TierDescription = { core:string; extended:string; corePapers:string; extendedPapers:string; family:"science"|"math"|"international-math"; availability?:string };
 const science = (core:string,extended:string):TierDescription => ({core,extended,corePapers:"Papers 1 and 3, plus either Paper 5 or 6",extendedPapers:"Papers 2 and 4, plus either Paper 5 or 6",family:"science"});
 const math = (core:string,extended:string):TierDescription => ({core,extended,corePapers:"Papers 1 and 3",extendedPapers:"Papers 2 and 4",family:"math"});
 const tierDetails:Record<string,TierDescription> = {
   "0610":science("C to G","A* to G"), "0620":science("C to G","A* to G"), "0625":science("C to G","A* to G"),
-  "0652":science("C to G","A* to G"), "0653":science("C to G","A* to G"),
+  "0652":{...science("C to G","A* to G"),availability:"This syllabus is listed for 2025–2026 only."}, "0653":science("C to G","A* to G"),
   "0970":science("5 to 1","9 to 1"), "0971":science("5 to 1","9 to 1"), "0972":science("5 to 1","9 to 1"),
   "0654":science("CC to GG","A*A* to GG"), "0973":science("5-5 to 1-1","9-9 to 1-1"),
-  "0580":math("C to G","A* to E"), "0980":math("5 to 1","9 to 3"), "0444":math("C to G","A* to E"),
+  "0580":math("C to G","A* to E"), "0980":math("5 to 1","9 to 3"), "0444":{...math("C to G","A* to E"),availability:"This syllabus is listed for 2025 only."},
   "0607":{core:"C to G",extended:"A* to E",corePapers:"Papers 1, 3 and 5",extendedPapers:"Papers 2, 4 and 6",family:"international-math"},
 };
 export const getTierDetails = (code:string):TierDescription|undefined => tierDetails[code];
