@@ -10,7 +10,7 @@ Three screens, and nothing else:
 | `/papers` | The picker: subject → year → session → paper | Yes |
 | `/p/[code]/[year]/[session]/[component]` | The workspace: the paper, the ink, **Mark this page**, the quota chip, the correction on the right | Yes |
 | `/settings` | One item: delete my account and my papers | Yes |
-| `/api/*` | `/api/quota` and `/api/papers/[paperId]/pages/[page]/mark` | Yes |
+| `/api/*` | `/api/quota`, `/api/papers/[paperId]/pages/[page]/mark`, `/api/account` | Yes |
 
 The platform is **Firebase**: Firebase Auth (Google only) for sign-in, Cloud
 Firestore for the student's papers, ink, marking runs and the quota ledger, and
@@ -332,7 +332,7 @@ marking that cannot happen.
 ## 9. The layout of the repository
 
 ```
-app/            the three screens and the two API routes
+app/            the three screens and the three API routes
 components/     the hero, the picker, the workspace, the correction panel, the quota chip
 lib/firebase/   the browser SDK, the admin SDK, and the student's own data
 lib/ai/         the prompt, the dispatch, the adapters

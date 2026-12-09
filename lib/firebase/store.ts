@@ -10,7 +10,7 @@ import {
   type DocumentData,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
+import { getBytes, ref, uploadBytes } from 'firebase/storage';
 import { firestore, storage } from './client';
 import type { MarkingSpec } from '@/lib/marking/schema';
 
@@ -209,40 +209,6 @@ export async function downloadExport(uid: string, paperId: string): Promise<Blob
   } catch {
     return null;
   }
-}
-
-/** Delete one paper: its files, its ink, its marks and its record. */
-export async function deletePaper(uid: string, paperId: string): Promise<void> {
-  const meta = await loadPaper(uid, paperId);
-  const pages = meta?.pageCount ?? 0;
-  for (const path of [
-    sourceStoragePath(uid, paperId),
-    markSchemeStoragePath(uid, paperId),
-    exportStoragePath(uid, paperId),
-  ]) {
-    try {
-      await deleteObject(ref(storage(), path));
-    } catch {
-      // already gone
-    }
-  }
-  for (let page = 1; page <= pages; page += 1) {
-    const ops = await getDocs(collection(firestore(), opsPath(uid, paperId, page)));
-    for (const op of ops.docs) await deleteDoc(op.ref);
-    await deleteDoc(doc(firestore(), pageMetaPath(uid, paperId, page)));
-  }
-  const marks = await getDocs(collection(firestore(), marksPath(uid, paperId)));
-  for (const mark of marks.docs) await deleteDoc(mark.ref);
-  await deleteDoc(doc(firestore(), paperDocPath(uid, paperId)));
-}
-
-/** Delete the student: every paper, then the record. */
-export async function deleteAccount(uid: string): Promise<void> {
-  const papers = await listPapers(uid);
-  for (const paper of papers) {
-    await deletePaper(uid, paper.id);
-  }
-  await deleteDoc(doc(firestore(), `users/${uid}`));
 }
 
 /** The question paper, as a blob, straight out of Cloud Storage. */

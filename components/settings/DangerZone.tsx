@@ -2,8 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { deleteAccount } from '@/lib/firebase/store';
-import { signOutOfFirebase } from '@/lib/firebase/client';
+import { authHeaders, signOutOfFirebase } from '@/lib/firebase/client';
 
 /**
  * One destructive action, and one sentence about what it deletes.
@@ -12,6 +11,7 @@ export function DangerZone({ uid }: { uid: string }) {
   const router = useRouter();
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!armed) {
     return (
@@ -42,12 +42,25 @@ export function DangerZone({ uid }: { uid: string }) {
           disabled={busy}
           onClick={async () => {
             setBusy(true);
+            setError(null);
             try {
-              await deleteAccount(uid);
+              // the server does the deleting: the marks, the ledger and the
+              // sign-in are not the browser's to remove
+              const response = await fetch('/api/account', {
+                method: 'DELETE',
+                headers: await authHeaders(),
+              });
+              if (!response.ok) {
+                setError('The deletion did not finish. Please try again in a moment.');
+                setBusy(false);
+                return;
+              }
               await signOutOfFirebase();
-            } finally {
               router.push('/');
               router.refresh();
+            } catch {
+              setError('The deletion did not finish. Please try again in a moment.');
+              setBusy(false);
             }
           }}
         >
@@ -56,6 +69,11 @@ export function DangerZone({ uid }: { uid: string }) {
         <button type="button" className="btn btn--ghost" onClick={() => setArmed(false)}>
           Keep my account
         </button>
+        {error ? (
+          <p className="notice notice--err" role="alert" style={{ marginTop: 12 }}>
+            {error}
+          </p>
+        ) : null}
       </div>
     </div>
   );
