@@ -69,7 +69,8 @@ export function BringPaper({
 
       onDone();
     } catch (cause) {
-      setError((cause as Error).message || 'The files could not be saved.');
+      console.error('[paper] the files could not be saved:', cause);
+      setError('The files could not be saved. Please try again.');
     } finally {
       setBusy(false);
     }

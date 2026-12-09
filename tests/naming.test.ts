@@ -96,9 +96,11 @@ describe('the AI has one name and it is Y-Paper AI', () => {
   });
 
   it('the two student-facing failure sentences name only Y-Paper AI', async () => {
-    const { AI_NAME, AI_BUSY_MESSAGE, AI_UNREADABLE_MESSAGE } = await import('@/lib/brand');
+    const { AI_NAME, AI_BUSY_MESSAGE, AI_UNREADABLE_MESSAGE, AI_UNAVAILABLE_MESSAGE } = await import(
+      '@/lib/brand'
+    );
     assert.equal(AI_NAME, 'Y-Paper AI');
-    for (const sentence of [AI_BUSY_MESSAGE, AI_UNREADABLE_MESSAGE]) {
+    for (const sentence of [AI_BUSY_MESSAGE, AI_UNREADABLE_MESSAGE, AI_UNAVAILABLE_MESSAGE]) {
       assert.ok(sentence.includes('Y-Paper AI'));
       const lower = sentence.toLowerCase();
       for (const term of BANNED) {

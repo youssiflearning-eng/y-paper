@@ -16,6 +16,8 @@ export const PRODUCT_NAME = 'y-Paper';
  * Everything else is a code.
  */
 export const AI_BUSY_MESSAGE = `${AI_NAME} is busy. Try again in a moment.`;
+export const AI_UNAVAILABLE_MESSAGE =
+  `${AI_NAME} is not available right now. Try again in a moment.`;
 export const AI_UNREADABLE_MESSAGE =
   `${AI_NAME} could not read that page. The page was not used up. ` +
   `Try again, or mark it again with a little more writing on it.`;

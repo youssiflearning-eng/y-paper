@@ -5,7 +5,7 @@ import type { PDFDocumentProxy, PageViewport } from 'pdfjs-dist';
 import { QuotaChip } from '@/components/mark/QuotaChip';
 import { CorrectionPanel, type PanelState } from '@/components/mark/CorrectionPanel';
 import { BringPaper } from '@/components/workspace/BringPaper';
-import { AI_BUSY_MESSAGE, AI_UNREADABLE_MESSAGE } from '@/lib/brand';
+import { AI_BUSY_MESSAGE, AI_UNREADABLE_MESSAGE, AI_UNAVAILABLE_MESSAGE } from '@/lib/brand';
 import type { MarkingSpec } from '@/lib/marking/schema';
 import type { QuotaState } from '@/lib/quota';
 import { authHeaders } from '@/lib/firebase/client';
@@ -329,6 +329,11 @@ export function Workspace({
         if (response.status === 422) {
           setPanelState('idle');
           setNotice({ kind: 'info', text: `${AI_UNREADABLE_MESSAGE} That one did not use a page.` });
+          return;
+        }
+        if (response.status === 503) {
+          setPanelState('idle');
+          setNotice({ kind: 'error', text: AI_UNAVAILABLE_MESSAGE });
           return;
         }
         if (!response.ok || !payload?.run) {
