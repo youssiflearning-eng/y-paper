@@ -9,46 +9,27 @@ import assert from 'node:assert/strict';
  * sat in which session.
  */
 describe('the paper catalogue', () => {
-  it('holds A Level and IGCSE Biology, Physics and Chemistry, and nothing else', async () => {
+  it('holds IGCSE Biology, Physics and Chemistry, and nothing else', async () => {
     const { SUBJECTS } = await import('@/lib/catalogue');
     assert.deepEqual(
       SUBJECTS.map((s) => s.slug).sort(),
-      [
-        'a-level-biology',
-        'a-level-chemistry',
-        'a-level-physics',
-        'igcse-biology',
-        'igcse-chemistry',
-        'igcse-physics',
-      ],
+      ['igcse-biology', 'igcse-chemistry', 'igcse-physics'],
     );
-    // the Cambridge codes, A Level above IGCSE
-    assert.deepEqual(
-      SUBJECTS.map((s) => s.code).sort(),
-      ['0610', '0620', '0625', '9700', '9701', '9702'],
-    );
+    // the Cambridge IGCSE codes
+    assert.deepEqual(SUBJECTS.map((s) => s.code).sort(), ['0610', '0620', '0625']);
     assert.equal(
       new Set(SUBJECTS.map((s) => s.code)).size,
       SUBJECTS.length,
       'every subject has its own code',
     );
     for (const subject of SUBJECTS) {
-      // 970x for A Level; 0610, 0620 and 0625 for IGCSE
-      const pattern = subject.levelSlug === 'a-level' ? /^97\d{2}$/ : /^06\d{2}$/;
-      assert.match(subject.code, pattern, `${subject.level} ${subject.name} has a Cambridge code`);
+      assert.match(subject.code, /^06\d{2}$/, `${subject.name} has an IGCSE code`);
     }
   });
 
-  it('keeps the two qualifications apart and complete', async () => {
+  it('is one qualification, because a student sits one', async () => {
     const { LEVELS, subjectsOfLevel } = await import('@/lib/catalogue');
-    assert.deepEqual(
-      LEVELS.map((l) => l.slug),
-      ['a-level', 'igcse'],
-    );
-    assert.deepEqual(
-      subjectsOfLevel('a-level').map((s) => s.code).sort(),
-      ['9700', '9701', '9702'],
-    );
+    assert.deepEqual(LEVELS.map((l) => l.slug), ['igcse']);
     assert.deepEqual(
       subjectsOfLevel('igcse').map((s) => s.code).sort(),
       ['0610', '0620', '0625'],
@@ -82,20 +63,6 @@ describe('the paper catalogue', () => {
     }
   });
 
-  it('sits A Level Paper 5 in the October/November series only', async () => {
-    const { componentsFor } = await import('@/lib/catalogue');
-    for (const code of ['9700', '9701', '9702']) {
-      assert.equal(
-        componentsFor(code, 'march-june').some((c) => c.slug === 'paper-5'),
-        false,
-      );
-      assert.equal(
-        componentsFor(code, 'october-november').some((c) => c.slug === 'paper-5'),
-        true,
-      );
-    }
-  });
-
   it('sits the IGCSE practical papers in the March/June series only', async () => {
     const { componentsFor } = await import('@/lib/catalogue');
     for (const code of ['0610', '0620', '0625']) {
@@ -113,7 +80,7 @@ describe('the paper catalogue', () => {
   it('holds a lot of papers', async () => {
     const { catalogueSize } = await import('@/lib/catalogue');
     const size = catalogueSize();
-    assert.ok(size > 600, `the catalogue holds ${size} papers`);
+    assert.equal(size, 330, `the catalogue holds ${size} papers`);
   });
 
   it('gives every paper a stable path and a stable id', async () => {
@@ -121,20 +88,19 @@ describe('the paper catalogue', () => {
       '@/lib/catalogue'
     );
     const ref = {
-      code: '9702',
+      code: '0625',
       year: 2024,
       session: 'march-june' as const,
       component: 'paper-2',
     };
-    assert.equal(paperPath(ref), '/p/9702/2024/march-june/paper-2');
-    assert.equal(paperKey(ref), '9702-2024-march-june-paper-2');
+    assert.equal(paperPath(ref), '/p/0625/2024/march-june/paper-2');
+    assert.equal(paperKey(ref), '0625-2024-march-june-paper-2');
     assert.match(paperTitle(ref), /Physics/);
     assert.match(paperTitle(ref), /2024 March \/ June/);
-    assert.match(paperTitle(ref), /^A Level Physics/);
-    // and an IGCSE one, so the level is in the title for both
-    const igcse = { code: '0625', year: 2024, session: 'march-june' as const, component: 'paper-4' };
-    assert.equal(paperPath(igcse), '/p/0625/2024/march-june/paper-4');
-    assert.match(paperTitle(igcse), /^IGCSE Physics/);
+    assert.match(paperTitle(ref), /^IGCSE Physics/);
+    const chemistry = { code: '0620', year: 2024, session: 'march-june' as const, component: 'paper-4' };
+    assert.equal(paperPath(chemistry), '/p/0620/2024/march-june/paper-4');
+    assert.match(paperTitle(chemistry), /^IGCSE Chemistry/);
     // every paper in the catalogue has a path that matches the route
     for (const subject of SUBJECTS) {
       for (const year of YEARS) {

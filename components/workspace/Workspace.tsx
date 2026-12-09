@@ -19,7 +19,7 @@ import { AddMarkScheme } from '@/components/workspace/AddMarkScheme';
 import { AI_BUSY_MESSAGE, AI_UNREADABLE_MESSAGE, AI_UNAVAILABLE_MESSAGE } from '@/lib/brand';
 import type { MarkingSpec } from '@/lib/marking/schema';
 import type { QuotaState } from '@/lib/quota';
-import { authHeaders } from '@/lib/firebase/client';
+import { authHeaders, refreshSession } from '@/lib/firebase/client';
 import {
   appendInk,
   clearInk,
@@ -96,6 +96,42 @@ export function Workspace({
   const pendingRef = useRef<Record<number, InkOp[]>>({});
   const flushTimer = useRef<Record<number, number>>({});
 
+  /**
+   * The paper the catalogue lays out, as bytes.
+   *
+   * Pure: the same route gives the same paper, every time, on any machine.
+   * That is what lets a paper be rebuilt if its stored copy ever goes missing
+   * — and what makes the fallback below honest rather than a different paper
+   * wearing the same title.
+   */
+  // a tab that has been sitting open comes back with a stale cookie; renew it
+  // before anything on the page asks Storage for a file
+  useEffect(() => {
+    const renew = () => {
+      if (document.visibilityState === 'visible') void refreshSession();
+    };
+    document.addEventListener('visibilitychange', renew);
+    renew();
+    return () => document.removeEventListener('visibilitychange', renew);
+  }, []);
+
+  const generate = useCallback(async () => {
+    const subject = subjectOf(code);
+    const definition = componentOf(code, component);
+    return buildDraftPdf(
+      draftPaperFor({
+        level: subject?.level ?? 'Cambridge',
+        subject: subject?.name ?? 'Physics',
+        code,
+        year,
+        session: sessionName(session),
+        componentTitle: definition?.title ?? component,
+        marks: definition?.marks ?? 60,
+        minutes: definition?.minutes ?? 75,
+      }),
+    );
+  }, [code, component, year, session]);
+
   // ---- the paper -----------------------------------------------------------
   useEffect(() => {
     let cancelled = false;
@@ -118,51 +154,94 @@ export function Workspace({
        * student writes on it straight away; he can replace it with his own file
        * at any time, and the form is still there for that.
        */
+      /*
+       * A paper that has never been opened opens on the paper the catalogue
+       * generates.
+       *
+       * The important word is "opens". This used to build the PDF, upload it
+       * to Cloud Storage, and then download it again before showing anything.
+       * Both of those steps go through the Storage rules, so a session cookie
+       * that had quietly expired turned "press a paper" into "The paper file
+       * could not be opened" — for a file the browser had just made itself.
+       *
+       * So the generated paper is built, opened from a local object URL, and
+       * only then put away in Storage. The student is reading a third of a
+       * second after pressing the paper, and the upload is bookkeeping. If the
+       * upload fails, the paper is still on screen and the ink still saves.
+       */
       if (!meta) {
         try {
-          const subject = subjectOf(code);
-          const definition = componentOf(code, component);
-          const blob = await buildDraftPdf(
-            draftPaperFor({
-              level: subject?.level ?? 'Cambridge',
-              subject: subject?.name ?? 'Physics',
-              code,
-              year,
-              session: sessionName(session),
-              componentTitle: definition?.title ?? component,
-              marks: definition?.marks ?? 60,
-              minutes: definition?.minutes ?? 75,
-            }),
-          );
-          const sourcePath = await uploadPaperFile(uid, paperId, blob, 'source');
+          const blob = await generate();
+          if (cancelled) return;
+
+          objectUrl = URL.createObjectURL(blob);
+          setFileUrl(objectUrl);
           meta = {
             code,
             year,
             session,
             component,
             title,
-            sourcePath,
+            sourcePath: null,
             markSchemeText: null,
             markSchemeVersion: 0,
             pageCount: null,
           };
-          await savePaper(uid, paperId, meta);
-          if (cancelled) return;
+          setPaper(meta);
+
+          // durability, in the background: the paper is already on screen
+          void uploadPaperFile(uid, paperId, blob, 'source')
+            .then(async (sourcePath) => {
+              if (cancelled) return;
+              const stored = { ...meta, sourcePath } as PaperMeta;
+              await savePaper(uid, paperId, stored);
+              if (!cancelled) setPaper(stored);
+            })
+            .catch((cause: unknown) => {
+              // the paper works without it; only the copy is missing
+              console.warn('[paper] the paper could not be filed:', cause);
+            });
         } catch (cause) {
-          // the paper could not be put in place: the form, rather than a lie
+          // the paper could not be laid out at all: the form, rather than a lie
           console.error('[paper] the paper could not be generated:', cause);
           if (!cancelled) setPaper(null);
           return;
         }
+      } else {
+        setPaper(meta);
       }
 
-      setPaper(meta);
-      if (!meta?.sourcePath) return;
-
-      const blob = await downloadSource(uid, paperId);
-      if (cancelled || !blob) {
-        if (!cancelled) setDocError('The paper file could not be opened.');
+      if (!meta.sourcePath) {
+        // freshly generated: the bytes above are already open
+        const marked = await loadMarks(uid, paperId).catch(() => ({}));
+        if (!cancelled) setMarks(marked);
         return;
+      }
+
+      await refreshSession();
+      const blob = await downloadSource(uid, paperId);
+      if (cancelled) return;
+      if (!blob) {
+        /*
+         * The stored copy would not come. This is where "it doesn't open"
+         * used to end, for good. The paper is deterministic, so it is simply
+         * laid out again here and opened from memory: the student reads the
+         * paper they pressed, and the missing file is replaced on the way past.
+         */
+        console.warn('[paper] the stored copy is missing; laying the paper out again');
+        try {
+          const rebuilt = await generate();
+          if (cancelled) return;
+          objectUrl = URL.createObjectURL(rebuilt);
+          setFileUrl(objectUrl);
+          void uploadPaperFile(uid, paperId, rebuilt, 'source').catch(() => undefined);
+          const marked = await loadMarks(uid, paperId).catch(() => ({}));
+          if (!cancelled) setMarks(marked);
+          return;
+        } catch {
+          if (!cancelled) setDocError('The paper file could not be opened.');
+          return;
+        }
       }
       objectUrl = URL.createObjectURL(blob);
       setFileUrl(objectUrl);
@@ -176,7 +255,7 @@ export function Workspace({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [uid, paperId, reloadKey]);
+  }, [uid, paperId, reloadKey, generate]);
 
   // ---- the document --------------------------------------------------------
   useEffect(() => {

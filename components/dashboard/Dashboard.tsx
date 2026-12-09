@@ -16,7 +16,6 @@ import {
   perYear,
   sessionName,
   subjectOf,
-  subjectsOfLevel,
 } from '@/lib/catalogue';
 import {
   ArrowRightIcon,
@@ -362,7 +361,7 @@ export function Dashboard({ name, papers }: Props) {
         <div className="dash__cat-head">
           <p className="section__eyebrow">The catalogue</p>
           <h2 className="dash__cat-title">
-            Six subjects. Eleven years. <em>Both series.</em>
+            Three sciences. Eleven years. <em>Both series.</em>
           </h2>
           <p className="page__sub">
             {catalogueSize()} papers in all, and every one of them opens the same way: you bring
@@ -377,7 +376,7 @@ export function Dashboard({ name, papers }: Props) {
               <span>{level.note}</span>
             </div>
             <div className="dash__level-grid">
-              {subjectsOfLevel(level.slug).map((subject) => (
+              {SUBJECTS.map((subject) => (
                 <Link className="catcard" href={`/papers?subject=${subject.slug}`} key={subject.slug}>
                   <span className="catcard__code">{subject.code}</span>
                   <span className="catcard__name">{subject.name}</span>

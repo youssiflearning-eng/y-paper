@@ -44,6 +44,7 @@
 export const A4 = { width: 595.28, height: 841.89 } as const;
 
 import { FIRST_CHAR, PDF_FONT, pdfFontBytes } from './font';
+import { questionPagesFor, type Question, type QuestionPart } from './questions';
 
 /**
  * The face.
@@ -57,17 +58,29 @@ const FONT = '/F1';
 const FONT_BOLD = '/F2';
 
 export interface DraftPage {
-  /** The heading written at the top of the page. */
+  /** BIG, on the cover. */
   heading: string;
   /** The line under the heading, in grey. */
   subheading?: string;
-  /** The question stubs: one numbered answer block per entry. */
-  questions: { label: string; marks: number; lines: number }[];
+  /** The route, on the cover and in the running head: "0625 - Paper 4". */
+  code: string;
+  /** "0625 - Paper 4 - Theory (Extended) - 2024 March / June". */
+  route: string;
+  /** The questions this page carries. Empty on the cover and the working page. */
+  questions: Question[];
+  /** The four instructions, on the cover only. */
+  instructions: string[];
+  /** The mark total from the catalogue. */
+  marks: number;
+  /** The minutes from the catalogue. */
+  minutes: number;
+  /** How many questions the paper holds, for the cover's third figure. */
+  count: number;
   /** The footer, in small grey type, on every page. */
   footer: string;
   /** 1 for the cover, which is ruled differently. */
   number: number;
-  /** The total, so the footer can say "page 2 of 5". */
+  /** The total, so the footer can say "page 2 of 6". */
   total: number;
 }
 
@@ -146,185 +159,377 @@ function rgb(hex: string): [number, number, number] {
   ];
 }
 
-/** One page's content stream: text, rules and answer lines. */
+/* ==========================================================================
+   Measuring.
+   ==========================================================================
+
+   A PDF content stream has no layout engine: `Tj` puts a string at a point
+   and that is the whole story. So the measure is done here, from the widths
+   the font program already declares, and every string is wrapped before it
+   is drawn. This is why the first version of this paper had a line running
+   off the right edge of the page: it assumed 0.5 em per character, and Inter's
+   lowercase is narrower than that.
+*/
+
+/** The advance width of one character code, in 1/1000 em. */
+function widthOf(code: number, widths: readonly number[]): number {
+  const index = code - FIRST_CHAR;
+  if (index < 0 || index >= widths.length) return 500;
+  return widths[index];
+}
+
+/** The width of a string at a size, in points. */
+export function measure(text: string, size: number, widths: readonly number[] = PDF_FONT.widths): number {
+  let total = 0;
+  for (const character of escapeChars(text)) {
+    total += widthOf(character.codePointAt(0) ?? 32, widths);
+  }
+  return (total / 1000) * size;
+}
+
+/**
+ * Break a string into lines that fit a width.
+ *
+ * Greedy, which is right for answer text: an even rag is not worth a slower
+ * algorithm when the column is this narrow, and the output has to be
+ * predictable because it is the input to the page's vertical budget.
+ */
+function wrap(text: string, size: number, width: number, widths: readonly number[]): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (measure(next, size, widths) <= width || !current) {
+      current = next;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+/* ==========================================================================
+   The page.
+   ==========================================================================
+
+   A sheet of A4 with a burgundy spine down the left edge, a running head, a
+   footer that never moves, and — on the cover — a burgundy field with the
+   title reversed out of it. The rest of the page is measured forward from the
+   top and backward from the footer, so a page either fits or says so; it never
+   quietly runs through the bottom margin the way the old one did.
+*/
+
+const PAGE = {
+  /** The spine, and the text column it defines. */
+  edge: 64,
+  left: 96,
+  right: A4.width - 64,
+  top: A4.height - 96,
+  /** Nothing but the footer goes below this. */
+  floor: 116,
+} as const;
+
+const COLOUR = {
+  ink: rgb('#0a0a0b'),
+  body: rgb('#1c1c1f'),
+  grey: rgb('#8a8a93'),
+  rule: rgb('#d8d8de'),
+  burgundy: rgb('#5d022a'),
+  blush: rgb('#fef0f0'),
+} as const;
+
+/** `r g b rg` / `RG`, rounded once so the streams stay readable. */
+function fill(colour: [number, number, number]): string {
+  return `${colour[0].toFixed(3)} ${colour[1].toFixed(3)} ${colour[2].toFixed(3)} rg`;
+}
+function stroke(colour: [number, number, number]): string {
+  return `${colour[0].toFixed(3)} ${colour[1].toFixed(3)} ${colour[2].toFixed(3)} RG`;
+}
+
+/** One page's content stream. */
 function contentFor(page: DraftPage): string {
   const out: string[] = [];
-  const left = 56;
-  const right = A4.width - 56;
-  const burgundy = rgb('#5d022a');
-  const ink = rgb('#0a0a0b');
-  const grey = rgb('#8a8a93');
-  const line = rgb('#d8d8de');
+  const widths = PDF_FONT.widths;
 
   const text = (value: string, x: number, y: number, size: number, bold = false) => {
-    out.push(
-      `BT ${bold ? FONT_BOLD : FONT} ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td ${literal(value)} Tj ET`,
-    );
+    out.push(`BT ${bold ? FONT_BOLD : FONT} ${size} Tf 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm ${literal(value)} Tj ET`);
   };
 
-  const rule = (x1: number, y: number, x2: number, colour: [number, number, number], width = 0.7) => {
-    out.push(
-      `${colour[0].toFixed(3)} ${colour[1].toFixed(3)} ${colour[2].toFixed(3)} RG ${width} w ${x1.toFixed(2)} ${y.toFixed(2)} m ${x2.toFixed(2)} ${y.toFixed(2)} l S`,
-    );
+  /** A left-aligned paragraph, wrapped to the given width. */
+  const paragraph = (
+    value: string,
+    x: number,
+    y: number,
+    size: number,
+    width: number,
+    leading: number,
+    bold = false,
+  ): number => {
+    const lines = wrap(value, size, width, widths);
+    lines.forEach((line, index) => text(line, x, y - index * leading, size, bold));
+    return y - lines.length * leading;
   };
 
-  // the margin rule, down the left of every page, in burgundy
-  out.push(
-    `${burgundy[0]} ${burgundy[1]} ${burgundy[2]} RG 1.1 w ${left - 20} 120 m ${left - 20} ${A4.height - 56} l S`,
-  );
+  const rule = (x1: number, y: number, x2: number, width = 0.7, colour = COLOUR.rule) => {
+    out.push(`${stroke(colour)} ${width} w ${x1.toFixed(2)} ${y.toFixed(2)} m ${x2.toFixed(2)} ${y.toFixed(2)} l S`);
+  };
 
-  let y = A4.height - 74;
+  const box = (x: number, y: number, w: number, h: number, colour = COLOUR.rule, width = 0.7) => {
+    out.push(`${stroke(colour)} ${width} w ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S`);
+  };
 
+  const field = (x: number, y: number, w: number, h: number, colour = COLOUR.burgundy) => {
+    out.push(`${fill(colour)} ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`);
+  };
+
+  // ---- the spine, every page
+  field(0, 0, 10, A4.height, COLOUR.burgundy);
+
+  const column = PAGE.right - PAGE.left;
+
+  // ---- the running head, every page but the cover
+  if (page.number > 1) {
+    text('y-Paper', PAGE.left, A4.height - 62, 10, true);
+    const mark = `${page.code} - ${page.number} / ${page.total}`;
+    out.push(`${fill(COLOUR.grey)}`);
+    text(mark, PAGE.right - measure(mark, 9), A4.height - 62, 9);
+    out.push(fill(COLOUR.ink));
+    rule(PAGE.left, A4.height - 78, PAGE.right, 0.6);
+  }
+
+  // ---- the footer, every page: the honesty, and nothing that can collide
+  rule(PAGE.left, PAGE.floor, PAGE.right, 0.6);
+  out.push(fill(COLOUR.grey));
+  let footerY = 92;
+  for (const line of wrap(page.footer, 8, column, widths)) {
+    text(line, PAGE.left, footerY, 8);
+    footerY -= 11;
+  }
+  out.push(fill(COLOUR.ink));
+
+  /* ========================================================================
+     The cover.
+     ======================================================================== */
   if (page.number === 1) {
-    // ---- the cover
-    out.push(`${burgundy[0]} ${burgundy[1]} ${burgundy[2]} rg 0 ${(A4.height - 8).toFixed(2)} ${A4.width.toFixed(2)} 8 re f`);
-    text('y-Paper', left, y, 20, true);
-    out.push(`${grey[0]} ${grey[1]} ${grey[2]} rg`);
-    text('practice paper', left + 92, y + 1, 9);
-    out.push(`${ink[0]} ${ink[1]} ${ink[2]} rg`);
+    // the burgundy field, bled to the top and right
+    field(PAGE.left - 24, A4.height - 268, A4.width - (PAGE.left - 24), 268, COLOUR.burgundy);
 
-    y -= 84;
-    text(page.heading, left, y, 26, true);
+    // the wordmark, reversed out
+    out.push(fill([1, 1, 1] as [number, number, number]));
+    text('y-Paper', PAGE.left, A4.height - 96, 15, true);
+    text('PRACTICE PAPER', PAGE.left, A4.height - 118, 8);
 
-    y -= 30;
-    out.push(`${grey[0]} ${grey[1]} ${grey[2]} rg`);
-    text(page.subheading ?? '', left, y, 12);
-    out.push(`${ink[0]} ${ink[1]} ${ink[2]} rg`);
+    // the title, big, on two lines at most
+    let titleY = A4.height - 176;
+    for (const line of wrap(page.heading, 34, column, widths)) {
+      text(line, PAGE.left, titleY, 34, true);
+      titleY -= 38;
+    }
 
-    y -= 22;
-    rule(left, y, right, line);
+    // the route: code, component, session
+    out.push(fill([1, 1, 1] as [number, number, number]));
+    for (const line of wrap(page.route, 10, column, widths).slice(0, 2)) {
+      titleY -= 2;
+      text(line, PAGE.left, titleY, 10);
+      titleY -= 14;
+    }
+    out.push(fill(COLOUR.ink));
+
+    let y = A4.height - 320;
+
+    // ---- the three numbers that matter, in a row of their own
+    const cells: [string, string][] = [
+      ['MARKS', String(page.marks)],
+      ['TIME', `${page.minutes} min`],
+      ['QUESTIONS', String(page.count)],
+    ];
+    const cellW = column / 3;
+    cells.forEach(([label, value], index) => {
+      const x = PAGE.left + index * cellW;
+      out.push(fill(COLOUR.grey));
+      text(label, x, y, 7.5);
+      out.push(fill(COLOUR.burgundy));
+      text(value, x, y - 30, 24, true);
+      out.push(fill(COLOUR.ink));
+    });
+    y -= 54;
+    rule(PAGE.left, y, PAGE.right, 0.6);
     y -= 34;
 
-    text('Instructions', left, y, 13, true);
-    y -= 24;
-    out.push(`${grey[0]} ${grey[1]} ${grey[2]} rg`);
-    const instructions = [
-      'Write your answers in the space under each question.',
-      'Answer all questions.',
-      'The number in brackets is the mark available for that part.',
-      'Write your answers in black ink only.',
-    ];
-    for (const instruction of instructions) {
-      // a filled circle rather than a bullet glyph: it draws in every reader
-      out.push(
-        `${grey[0]} ${grey[1]} ${grey[2]} rg ${(left + 4).toFixed(2)} ${(y + 2.6).toFixed(2)} 2.6 2.6 re f`,
-      );
-      text(instruction, left + 18, y, 10.5);
-      y -= 19;
+    // ---- instructions
+    y = paragraph('Instructions', PAGE.left, y, 12, column, 16, true) - 16;
+    for (const instruction of page.instructions) {
+      const lines = wrap(instruction, 9.5, column - 20, widths);
+      // a burgundy square rather than a bullet glyph: it draws everywhere
+      out.push(`${fill(COLOUR.burgundy)} ${PAGE.left.toFixed(2)} ${(y - 1).toFixed(2)} 3 3 re f`);
+      lines.forEach((line, index) => text(line, PAGE.left + 20, y - index * 14, 9.5));
+      y -= lines.length * 14 + 4;
     }
-    out.push(`${ink[0]} ${ink[1]} ${ink[2]} rg`);
 
-    y -= 26;
-    text('For examiner use', left, y, 13, true);
-    y -= 22;
+    // ---- the honesty, in a blush panel where it cannot be missed
+    //
+    // Anchored a fixed distance above the candidate line rather than floating
+    // up under the instructions: the cover used to carry a third of a page of
+    // white in the middle, which reads as a page that failed to load rather
+    // than as a page with margins.
+    const panelTop = PAGE.floor + 168;
+    field(PAGE.left, panelTop - 62, column, 62, COLOUR.blush);
+    out.push(fill(COLOUR.burgundy));
+    text('THIS IS NOT A CAMBRIDGE PAPER', PAGE.left + 16, panelTop - 24, 8.5, true);
+    const note =
+      'The questions are written by y-Paper, in the style of the syllabus. Bring your own mark scheme and every answer you write will be marked part by part.';
+    out.push(fill(COLOUR.body));
+    paragraph(note, PAGE.left + 16, panelTop - 40, 8.5, column - 32, 11);
 
-    // the mark grid, ruled rather than drawn as a table: six cells across the
-    // full width, the label column wider than the five question columns
-    const cellW = (right - left - 96) / 5;
-    const rows = [y + 20, y - 2, y - 24];
-    rule(left, rows[0], right, line);
-    rule(left, rows[1], right, line);
-    rule(left, rows[2], right, line);
-    const verticals = [left, left + 96];
-    for (let i = 1; i <= 5; i += 1) verticals.push(left + 96 + cellW * i);
-    for (const x of verticals) {
-      out.push(
-        `${line[0]} ${line[1]} ${line[2]} RG 0.7 w ${x.toFixed(2)} ${rows[2].toFixed(2)} m ${x.toFixed(2)} ${rows[0].toFixed(2)} l S`,
-      );
-    }
-    out.push(`${grey[0]} ${grey[1]} ${grey[2]} rg`);
-    text('Question', left + 6, y + 4, 9);
-    text('Mark', left + 6, y - 18, 9);
-    for (let i = 0; i < 5; i += 1) {
-      text(String(i + 1), left + 96 + cellW * i + 6, y + 4, 9);
-    }
-    out.push(`${ink[0]} ${ink[1]} ${ink[2]} rg`);
+    // ---- the candidate line, at the foot of the page
+    out.push(fill(COLOUR.ink));
+    const lineY = PAGE.floor + 44;
+    rule(PAGE.left, lineY, PAGE.left + 200, 0.7);
+    rule(PAGE.left + 250, lineY, PAGE.right, 0.7);
+    out.push(fill(COLOUR.grey));
+    text('Name', PAGE.left, lineY - 12, 8);
+    text('Candidate number', PAGE.left + 250, lineY - 12, 8);
+    out.push(fill(COLOUR.ink));
 
-    y = 140;
-    out.push(`${line[0]} ${line[1]} ${line[2]} RG 0.7 w ${left} ${y} m ${right} ${y} l S`);
-    y -= 20;
-    out.push(`${grey[0]} ${grey[1]} ${grey[2]} rg`);
-    text(page.footer, left, y, 9);
-    out.push(`${ink[0]} ${ink[1]} ${ink[2]} rg`);
     return out.join('\n');
   }
 
-  // ---- a question page
-  out.push(`${grey[0]} ${grey[1]} ${grey[2]} rg`);
-  text(`Page ${page.number} of ${page.total}`, left, y, 9);
-  out.push(`${ink[0]} ${ink[1]} ${ink[2]} rg`);
-  y -= 32;
-  text(page.heading, left, y, 17, true);
-  y -= 20;
-  out.push(`${grey[0]} ${grey[1]} ${grey[2]} rg`);
-  text(page.subheading ?? '', left, y, 10);
-  y -= 16;
-  rule(left, y, right, line);
-  out.push(`${ink[0]} ${ink[1]} ${ink[2]} rg`);
-
-  y -= 34;
+  /* ========================================================================
+     A question page.
+     ======================================================================== */
+  out.push(fill(COLOUR.burgundy));
+  text(page.heading.toUpperCase(), PAGE.left, A4.height - 118, 7.5, true);
+  out.push(fill(COLOUR.ink));
+  if (page.subheading) text(page.subheading, PAGE.left, A4.height - 138, 9);
+  let y = A4.height - 168;
 
   /*
-   * The answer space is calculated, not guessed.
+   * The budget, in two passes.
    *
-   * The room between the head and the footer is divided by the number of
-   * questions on THIS page, so a page of four long answers and a page of six
-   * short ones both end above the footer. The first version of this placed
-   * fixed line heights and question 6 landed on top of the footer — which is
-   * the kind of bug a photograph catches immediately and a design document
-   * never does.
+   * A content stream has no layout engine, so the page has to be measured
+   * before it is drawn. Pass one measures every question's own text — the
+   * parts, wrapped to the column — and pass two spends what is left on ruled
+   * answer space, divided in proportion to the lines each part asked for.
+   *
+   * The first version of this divided by a fixed line height and then scaled
+   * the answer lines by a factor it also used as a break condition, so a page
+   * of two questions drew the first one and silently dropped the second. This
+   * cannot do that: every question is measured, and nothing is skipped.
    */
-  const FLOOR = 132;
-  const available = y - FLOOR;
+  const PART_LEAD = 13;
+  const STEM_LEAD = 13.5;
+  const QUESTION_GAP = 18;
+
+  interface Placed {
+    question: Question;
+    part: QuestionPart;
+    lines: string[];
+  }
+
+  const placed: Placed[] = [];
+  let textHeight = 0;
+  let wantedLines = 0;
+  let lastNumber = '';
+
+  for (const question of page.questions) {
+    const fresh = question.number !== lastNumber;
+    lastNumber = question.number;
+    if (fresh) {
+      textHeight += QUESTION_GAP + (question.stem ? STEM_LEAD : 0) + 12;
+    }
+    for (const part of question.parts) {
+      const lines = wrap(part.text, 9.5, column - 40, widths);
+      placed.push({ question, part, lines });
+      textHeight += lines.length * PART_LEAD + 8;
+      wantedLines += part.lines;
+    }
+  }
 
   /*
-   * The room each question gets, proportionally.
+   * The height of one ruled line.
    *
-   * Every question costs a heading (26) and a gap after it (22); what is left
-   * over is divided among them in the ratio of the lines they asked for. So a
-   * page of three four-line answers and a page of two six-line answers both
-   * fill the space above the footer exactly, and neither can collide with it.
+   * `room` is what is left after every question's own text and the footer's
+   * floor. The line height is then whatever divides that room exactly among
+   * the lines the paper asked for, clamped to a band that is comfortable to
+   * write in — 18 pt at the tight end, 26 at the generous one.
+   *
+   * The clamp is the danger. `Math.max(18, …)` is perfectly happy to hand out
+   * more height than the page has, and the first version of this did exactly
+   * that: the last question was drawn straight through the footer. So the
+   * clamp is applied only when it does not overflow, and `drawnLines` is
+   * reduced to fit whenever it would. The band is a preference; the floor is
+   * a fact.
    */
-  const OVERHEAD = 48;
-  const LINE = 25;
-  const budget = available - OVERHEAD * page.questions.length;
-  const wanted = page.questions.reduce((sum, question) => sum + question.lines, 0) || 1;
-  const scale = Math.max(0, Math.min(1, budget / (wanted * LINE)));
-  const lines = page.questions.map((question) =>
-    Math.max(1, Math.floor((question.lines * scale * LINE) / LINE)),
-  );
+  const room = y - PAGE.floor - 36 - textHeight;
+  const ideal = wantedLines > 0 ? room / wantedLines : 22;
+  const LINE = Math.max(17, Math.min(26, ideal));
 
-  page.questions.forEach((question, index) => {
-    if (question.label) text(question.label, left, y, 11, true);
+  // how many of the ruled lines the page can actually hold at this height
+  let drawnLines = wantedLines;
+  while (drawnLines > 0 && drawnLines * LINE > room) drawnLines -= 1;
+  const trim = wantedLines > 0 ? drawnLines / wantedLines : 1;
 
-    // the mark box, at the right edge, in the habit of the real papers — but
-    // only where there is a mark to record. A working page has no marks, and a
-    // box labelled [0] beside empty ruled space is just confusing.
-    if (question.marks > 0) {
-      const box = 30;
-      out.push(
-        `${ink[0]} ${ink[1]} ${ink[2]} RG 0.8 w ${right - box} ${(y - 6).toFixed(2)} ${box} ${box} re S`,
-      );
-      out.push(`${grey[0]} ${grey[1]} ${grey[2]} rg`);
-      text(`[${question.marks}]`, right - box - 30, y, 9.5);
-      out.push(`${ink[0]} ${ink[1]} ${ink[2]} rg`);
+  let currentNumber = '';
+  for (const item of placed) {
+    if (item.question.number !== currentNumber) {
+      currentNumber = item.question.number;
+      y -= QUESTION_GAP;
+      out.push(fill(COLOUR.burgundy));
+      text(currentNumber, PAGE.left, y, 13, true);
+      out.push(fill(COLOUR.ink));
+      if (item.question.stem) {
+        y = paragraph(item.question.stem, PAGE.left + 24, y, 9.5, column - 24, STEM_LEAD);
+      }
+      y -= 12;
+      rule(PAGE.left, y + 5, PAGE.right, 0.6);
+      y -= 12;
     }
 
-    // the ruled answer space, fitted to the question
-    y -= 26;
-    for (let i = 0; i < lines[index]; i += 1) {
-      rule(left, y, right, line, 0.55);
+    // the part's own text, with its marks in the margin beside the last line
+    const labelW = item.part.label ? 26 : 0;
+    text(item.part.label, PAGE.left, y, 9.5, true);
+    item.lines.forEach((line, index) => {
+      text(line, PAGE.left + labelW, y - index * PART_LEAD, 9.5);
+    });
+    y -= item.lines.length * PART_LEAD;
+
+    const marks = `[${item.part.marks}]`;
+    out.push(fill(COLOUR.grey));
+    text(marks, PAGE.right - measure(marks, 9), y + 4, 9);
+    out.push(fill(COLOUR.ink));
+
+    // the answer space this part's marks have earned, trimmed if the page is
+    // tight — never fewer than two lines, because a part with no room under it
+    // is a part nobody can answer
+    /*
+     * The rules start one line BELOW the last line of the question, not at it.
+     *
+     * This is the difference between a form and a paper. Putting the first rule
+     * on the question's own baseline draws a line through the text, and the
+     * first version of this did exactly that — every part looked underlined and
+     * nothing looked answerable. The first ruled line is the one the student
+     * writes on, so it has to sit clear of the words above it.
+     */
+    const lines = Math.max(2, Math.round(item.part.lines * trim));
+    for (let index = 0; index < lines; index += 1) {
       y -= LINE;
+      rule(PAGE.left, y, PAGE.right, 0.55);
     }
-    y -= 22;
-  });
+    y -= 10;
+  }
 
-  // the footer, and the honesty
-  out.push(`${line[0]} ${line[1]} ${line[2]} RG 0.7 w ${left} 120 m ${right} 120 l S`);
-  out.push(`${grey[0]} ${grey[1]} ${grey[2]} rg`);
-  text(page.footer, left, 104, 8.5);
-  text(`${page.number} / ${page.total}`, right - 26, 104, 8.5);
-  out.push(`${ink[0]} ${ink[1]} ${ink[2]} rg`);
+  // a working page: ruled right across, edge to edge, with nothing in the way
+  if (page.number === page.total) {
+    out.push(fill(COLOUR.ink));
+    let ruleY = A4.height - 200;
+    while (ruleY > PAGE.floor + 16) {
+      rule(PAGE.left, ruleY, PAGE.right, 0.55);
+      ruleY -= 26;
+    }
+  }
 
   return out.join('\n');
 }
@@ -479,91 +684,72 @@ export async function buildDraftPdf(pages: DraftPage[]): Promise<Blob> {
  * to write and be marked, and the marking is against the mark scheme he brings.
  */
 export function draftPaperFor(input: {
-  /** "IGCSE" or "A Level". */
+  /** "IGCSE". */
   level: string;
   /** "Physics". */
   subject: string;
   /** "0625". */
   code: string;
-  /** "2024". */
+  /** 2024. */
   year: number;
   /** "March / June". */
   session: string;
-  /** "Paper 4 · Theory (Extended)". */
+  /** "Paper 4 - Theory (Extended)". */
   componentTitle: string;
   /** The mark total from the catalogue. */
   marks: number;
   /** The minutes from the catalogue. */
   minutes: number;
 }): DraftPage[] {
-  const title = `${input.level} ${input.subject} · ${input.code}`;
-  const under = `${input.year} ${input.session} · ${input.componentTitle}`;
-  const footer = `${title} · practice paper generated by y-Paper — not a Cambridge paper. ${input.marks} marks · ${input.minutes} minutes.`;
+  const questions = questionPagesFor(input.code);
+  const count = questions.reduce(
+    (sum, page) => sum + page.questions.length,
+    0,
+  );
+  const total = questions.length + 1; // the cover
 
-  const total = 6;
-  return [
-    {
-      heading: `${input.level} ${input.subject}`,
-      subheading: `${input.code} · ${input.componentTitle} · ${input.year} ${input.session}`,
-      questions: [],
-      footer,
-      number: 1,
-      total,
-    },
-    {
-      heading: 'Section A',
-      subheading: `${under} · answer all questions in this section`,
-      questions: [
-        { label: '1', marks: 2, lines: 4 },
-        { label: '2', marks: 3, lines: 5 },
-        { label: '3', marks: 4, lines: 6 },
-        { label: '4', marks: 2, lines: 4 },
-      ],
-      footer,
-      number: 2,
-      total,
-    },
-    {
-      heading: 'Section B',
-      subheading: `${under} · answer all questions in this section`,
-      questions: [
-        { label: '5', marks: 3, lines: 6 },
-        { label: '6', marks: 4, lines: 6 },
-        { label: '7', marks: 2, lines: 4 },
-      ],
-      footer,
-      number: 3,
-      total,
-    },
-    {
-      heading: 'Section C',
-      subheading: `${under} · longer answers, show your working`,
-      questions: [
-        { label: '8', marks: 5, lines: 7 },
-        { label: '9', marks: 4, lines: 7 },
-      ],
-      footer,
-      number: 4,
-      total,
-    },
-    {
-      heading: 'Section D',
-      subheading: `${under} · the last question`,
-      questions: [
-        { label: '10', marks: 6, lines: 9 },
-        { label: '11', marks: 3, lines: 5 },
-      ],
-      footer,
-      number: 5,
-      total,
-    },
-    {
-      heading: 'Working',
-      subheading: `${under} · rough work, not marked`,
-      questions: [{ label: '', marks: 0, lines: 20 }],
-      footer,
-      number: 6,
-      total,
-    },
+  const route = `${input.code} - ${input.componentTitle} - ${input.year} ${input.session}`;
+  const footer =
+    `${input.level} ${input.subject} - ${input.code} - practice paper generated by y-Paper; ` +
+    'not a Cambridge paper. ' +
+    `${input.marks} marks - ${input.minutes} minutes.`;
+
+  const instructions = [
+    'Answer all questions in the spaces provided on the paper.',
+    'Write your answers in black ink only, so that this paper can be read and marked.',
+    'The number in brackets after each part is the mark available for that part.',
+    'You may use a calculator. Show your working where the question asks for it.',
   ];
+
+  const cover: DraftPage = {
+    heading: `${input.level} ${input.subject}`,
+    subheading: `${input.code} - ${input.componentTitle} - ${input.year} ${input.session}`,
+    code: input.code,
+    route,
+    questions: [],
+    instructions,
+    marks: input.marks,
+    minutes: input.minutes,
+    count,
+    footer,
+    number: 1,
+    total,
+  };
+
+  const pages = questions.map((page, index) => ({
+    heading: page.heading,
+    subheading: page.subheading,
+    code: input.code,
+    route,
+    questions: page.questions,
+    instructions,
+    marks: input.marks,
+    minutes: input.minutes,
+    count,
+    footer,
+    number: index + 2,
+    total,
+  }));
+
+  return [cover, ...pages];
 }

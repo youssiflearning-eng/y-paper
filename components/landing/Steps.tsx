@@ -1,4 +1,5 @@
 import { PenIcon, BoltIcon, TargetIcon } from '@/components/ui/Icons';
+import { Sweep, Scribble } from '@/components/Marks';
 
 /**
  * The three steps.
@@ -14,7 +15,7 @@ export function Steps() {
         How it works
       </p>
       <h2 className="section__title" data-reveal>
-        Three steps, and the page comes back <em>marked</em>.
+        Three steps, and the page comes back <Sweep tone="solid">marked</Sweep>.
       </h2>
       <p className="section__lead" data-reveal data-reveal-delay="90">
         A paper you already have, a pen you already own, and one page at a time. Nothing leaves

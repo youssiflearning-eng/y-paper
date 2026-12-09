@@ -1,29 +1,38 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
+import './play.css';
 import { PRODUCT_NAME } from '@/lib/brand';
 import { SessionBridge } from '@/components/SessionBridge';
 
 /**
  * The type.
  *
- * Two faces, both modern and both served from our own origin so a student never
- * waits on a third-party font host:
+ *   Bricolage Grotesque — the voice. A variable grotesque with a real optical
+ *     size axis: it gets tighter and more characterful as it gets bigger, which
+ *     is what makes a 90px headline look drawn rather than scaled. Playful,
+ *     slightly odd, and not the face every other product uses.
+ *   Caveat — the hand. The underline under a word, the margin note, the
+ *     circled score. It is the one thing on the page that looks like a person.
+ *   Inter — the interface face, for the small type that has to be read rather
+ *     than looked at.
  *
- *   Instrument Serif — the display face. High-contrast, editorial, and the one
- *     thing that makes a page look considered rather than generated.
- *   Inter — the interface face, with tabular figures where numbers matter.
- *
- * Gochi Hand stays: it is the student's own hand in the demonstration.
+ * All three are served from our own origin, so no student waits on a font host.
  */
 const display = localFont({
-  src: [
-    { path: './fonts/instrument-serif-latin-400-normal.woff2', weight: '400', style: 'normal' },
-    { path: './fonts/instrument-serif-latin-400-italic.woff2', weight: '400', style: 'italic' },
-  ],
-  variable: '--font-serif',
+  src: './fonts/bricolage-latin-var-wght.woff2',
+  variable: '--font-display',
   display: 'swap',
-  fallback: ['Georgia', 'serif'],
+  weight: '200 800',
+  fallback: ['system-ui', 'sans-serif'],
+});
+
+const hand = localFont({
+  src: './fonts/caveat-latin-var-wght.woff2',
+  variable: '--font-hand',
+  display: 'swap',
+  weight: '400 700',
+  fallback: ['cursive'],
 });
 
 const sans = localFont({
@@ -38,13 +47,7 @@ const sans = localFont({
   fallback: ['system-ui', 'sans-serif'],
 });
 
-const gochi = localFont({
-  src: './fonts/gochi-hand-latin-400-normal.woff2',
-  variable: '--font-hand',
-  display: 'swap',
-  weight: '400',
-  fallback: ['cursive'],
-});
+
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.SITE_URL || 'http://localhost:3000'),
@@ -85,7 +88,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${display.variable} ${gochi.variable}`}>
+    <html lang="en" className={`${sans.variable} ${display.variable} ${hand.variable}`}>
       <body>
         <a className="skip-link" href="#main">
           Skip to the content

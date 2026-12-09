@@ -1,6 +1,7 @@
 import fixture from '../../public/landing/landing-fixture.json';
 import type { MarkingSpec } from '@/lib/marking/schema';
 import { CheckIcon, CrossIcon, LockIcon } from '@/components/ui/Icons';
+import { Sweep } from '@/components/Marks';
 
 /**
  * What comes back: the correction, in the shape it arrives in.
@@ -22,7 +23,7 @@ export function CorrectionShowcase() {
         <div data-reveal="stagger">
           <p className="section__eyebrow">What comes back</p>
           <h2 className="section__title">
-            The marks, and the reason for <em>every mark lost</em>.
+            The marks, and the reason for <Sweep>every mark lost</Sweep>.
           </h2>
           <p className="section__lead">
             A correction is not a number. It says which part lost marks, what the mark scheme

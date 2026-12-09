@@ -1,9 +1,8 @@
 /**
  * The paper catalogue.
  *
- * Two qualifications, six subjects:
+ * One qualification, three sciences:
  *
- *   A Level    9700 Biology · 9701 Chemistry · 9702 Physics
  *   IGCSE      0610 Biology · 0620 Chemistry · 0625 Physics
  *
  * It is METADATA ONLY. No Cambridge paper, mark scheme or examiner report is
@@ -14,7 +13,8 @@
  * The list is generated rather than typed out, so a new year is one line.
  */
 
-export type LevelSlug = 'a-level' | 'igcse';
+/** One qualification, because a student sits one. */
+export type LevelSlug = 'igcse';
 export type SessionSlug = 'march-june' | 'october-november';
 
 export type ComponentKind =
@@ -66,12 +66,6 @@ export interface PaperRef {
 
 /** The two qualifications, in the order a student meets them. */
 export const LEVELS: Level[] = [
-  {
-    slug: 'a-level',
-    name: 'A Level',
-    short: 'A Level',
-    note: '9700 · 9701 · 9702',
-  },
   {
     slug: 'igcse',
     name: 'IGCSE',
@@ -143,78 +137,6 @@ function igcseComponents(subject: 'biology' | 'chemistry' | 'physics'): Componen
 }
 
 export const SUBJECTS: Subject[] = [
-  /* ---------------------------------------------------------------- A Level */
-  {
-    slug: 'a-level-physics',
-    name: 'Physics',
-    blurb: 'Physical quantities, energy, forces, waves and electricity.',
-    code: '9702',
-    level: 'A Level',
-    levelSlug: 'a-level',
-    components: [
-      { slug: 'paper-1', title: 'Paper 1 · Multiple choice', short: 'Paper 1', marks: 60, minutes: 70, kind: 'multiple-choice' },
-      { slug: 'paper-2', title: 'Paper 2 · Structured questions', short: 'Paper 2', marks: 80, minutes: 90, kind: 'structured' },
-      { slug: 'paper-3', title: 'Paper 3 · Advanced practical skills', short: 'Paper 3', marks: 40, minutes: 120, kind: 'practical-skills' },
-      { slug: 'paper-4', title: 'Paper 4 · Practical', short: 'Paper 4', marks: 40, minutes: 135, kind: 'practical' },
-      {
-        slug: 'paper-5',
-        title: 'Paper 5 · Planning, Analysis and Evaluation',
-        short: 'Paper 5',
-        marks: 40,
-        minutes: 120,
-        kind: 'planning',
-        sessions: ['october-november'],
-      },
-    ],
-  },
-  {
-    slug: 'a-level-chemistry',
-    name: 'Chemistry',
-    blurb: 'Atomic structure, bonding, energetics, rates and organic chemistry.',
-    code: '9701',
-    level: 'A Level',
-    levelSlug: 'a-level',
-    components: [
-      { slug: 'paper-1', title: 'Paper 1 · Multiple choice', short: 'Paper 1', marks: 40, minutes: 60, kind: 'multiple-choice' },
-      { slug: 'paper-2', title: 'Paper 2 · Structured questions', short: 'Paper 2', marks: 80, minutes: 90, kind: 'structured' },
-      { slug: 'paper-3', title: 'Paper 3 · Practical', short: 'Paper 3', marks: 40, minutes: 120, kind: 'practical' },
-      { slug: 'paper-4', title: 'Paper 4 · Structured questions', short: 'Paper 4', marks: 60, minutes: 120, kind: 'structured' },
-      {
-        slug: 'paper-5',
-        title: 'Paper 5 · Planning, Analysis and Evaluation',
-        short: 'Paper 5',
-        marks: 40,
-        minutes: 120,
-        kind: 'planning',
-        sessions: ['october-november'],
-      },
-    ],
-  },
-  {
-    slug: 'a-level-biology',
-    name: 'Biology',
-    blurb: 'Cells, physiology, genetics, ecology and the organisms around you.',
-    code: '9700',
-    level: 'A Level',
-    levelSlug: 'a-level',
-    components: [
-      { slug: 'paper-1', title: 'Paper 1 · Multiple choice', short: 'Paper 1', marks: 60, minutes: 70, kind: 'multiple-choice' },
-      { slug: 'paper-2', title: 'Paper 2 · Structured questions', short: 'Paper 2', marks: 80, minutes: 90, kind: 'structured' },
-      { slug: 'paper-3', title: 'Paper 3 · Advanced practical skills', short: 'Paper 3', marks: 40, minutes: 120, kind: 'practical-skills' },
-      { slug: 'paper-4', title: 'Paper 4 · Practical', short: 'Paper 4', marks: 40, minutes: 135, kind: 'practical' },
-      {
-        slug: 'paper-5',
-        title: 'Paper 5 · Planning, Analysis and Evaluation',
-        short: 'Paper 5',
-        marks: 40,
-        minutes: 120,
-        kind: 'planning',
-        sessions: ['october-november'],
-      },
-    ],
-  },
-
-  /* ------------------------------------------------------------------ IGCSE */
   {
     slug: 'igcse-physics',
     name: 'Physics',

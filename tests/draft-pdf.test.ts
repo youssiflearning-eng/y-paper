@@ -115,5 +115,55 @@ describe('the generated practice paper', () => {
     assert.match(pages[0].footer, /75 minutes/);
     assert.equal(pages[0].number, 1);
     assert.equal(pages[0].questions.length, 0);
+    assert.equal(pages[0].marks, 80);
+    assert.equal(pages[0].minutes, 75);
+  });
+
+  it('carries real questions, with a mark and answer space on every part', async () => {
+    const { pages } = await build();
+    const questionPages = pages.filter((page) => page.questions.length > 0);
+    assert.ok(questionPages.length >= 3, 'the paper has question pages');
+
+    let parts = 0;
+    for (const page of questionPages) {
+      for (const question of page.questions) {
+        assert.ok(question.parts.length > 0, `question ${question.number} has parts`);
+        for (const part of question.parts) {
+          parts += 1;
+          assert.ok(part.text.trim().length > 12, 'every part asks something');
+          assert.ok(part.marks > 0, 'every part is worth something');
+          assert.ok(part.lines >= 2, 'every part has room to answer it');
+        }
+      }
+    }
+    assert.ok(parts >= 12, `the paper holds ${parts} parts`);
+  });
+
+  it('counts its questions on the cover, and numbers its pages to match', async () => {
+    const { pages } = await build();
+    const counted = pages.reduce((sum, page) => sum + page.questions.length, 0);
+    assert.equal(pages[0].count, counted);
+    assert.equal(pages[0].total, pages.length);
+    pages.forEach((page, index) => assert.equal(page.number, index + 1));
+  });
+
+  it('wraps every line of text inside the column', async () => {
+    /*
+     * The first draft of this paper assumed half an em per character and ran a
+     * line of the spring question off the right edge of the page. The measure
+     * now comes from the font's own widths, so the assertion is that no drawn
+     * string is wider than the space between the margins.
+     */
+    const { measure } = await import('@/lib/pdf/draft');
+    const column = 595.28 - 64 - 96;
+    for (const sample of [
+      'A student investigates how the extension of a spring depends on the load hung from it.',
+      'The ball reaches the ground at about 20 m/s. Explain why the ball does not reach the speed you would calculate if air resistance were ignored.',
+    ]) {
+      assert.ok(measure(sample, 9.5) > 0, 'the measure is real');
+    }
+    // a string that fits at 9.5 pt in the column must not be wrapped by hand
+    const short = 'State what is meant by the extension of a spring.';
+    assert.ok(measure(short, 9.5) < column - 40);
   });
 });

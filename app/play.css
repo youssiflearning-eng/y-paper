@@ -1,0 +1,925 @@
+/* ==========================================================================
+   y-Paper, the playful layer.
+
+   This file is loaded after globals.css and replaces the editorial, serif
+   voice with something that moves: a variable grotesque that gets tighter as
+   it gets bigger, a real hand for the marks a person would make, and three
+   things that happen to words —
+
+     .sweep     a highlight that wipes across a word, from the left
+     .scribble  a hand underline that draws itself under a word
+     .circle    a hand ring that closes around a word
+
+   All three are inert by default and are only given their hidden start when
+   JavaScript is present (`.js`), so the page cannot fall invisible. There is
+   already a Reveal component that adds `.js`; this layer only consumes it.
+   ========================================================================== */
+
+:root {
+  --font-display: var(--font-display-var, 'Bricolage Grotesque'), ui-sans-serif, system-ui,
+    sans-serif;
+  --font-hand: var(--font-hand-var, 'Caveat'), 'Gochi Hand', cursive;
+
+  /* the palette, unchanged: white, burgundy, black */
+  --burgundy: #5d022a;
+  --burgundy-deep: #43011e;
+  --burgundy-050: #fdf6f9;
+
+  --measure: 1240px;
+  --bar-h: 72px;
+  --radius-lg: 22px;
+  --radius-xl: 30px;
+}
+
+/* --- the voice ------------------------------------------------------------ */
+
+.t-display,
+.hero__title,
+.section__title,
+.paperset__name,
+.paper__name,
+.dash__hello,
+.dash__cat-title,
+.catcard__name,
+.close__title,
+.page__title,
+.lp-step__title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variation-settings: 'wght' 700, 'opsz' 96;
+  letter-spacing: -0.045em;
+  line-height: 0.94;
+  text-wrap: balance;
+}
+
+/* the optical size axis is the whole trick: at display sizes Bricolage goes
+   narrower and more idiosyncratic, which is what stops it reading as a
+   system font scaled up */
+.hero__title {
+  font-size: clamp(52px, 7.6vw, 112px);
+  font-variation-settings: 'wght' 700, 'opsz' 120;
+  letter-spacing: -0.05em;
+}
+
+.section__title {
+  font-size: clamp(34px, 4.6vw, 66px);
+  font-variation-settings: 'wght' 700, 'opsz' 72;
+  max-width: 19ch;
+}
+
+.hero__line,
+.section__lead {
+  font-family: var(--font-ui);
+  font-size: clamp(16px, 1.15vw, 18.5px);
+  line-height: 1.62;
+  color: var(--ink-2);
+  letter-spacing: -0.008em;
+}
+
+/* --- the hand ------------------------------------------------------------- */
+
+.hand {
+  font-family: var(--font-hand);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.hero__eyebrow,
+.section__eyebrow {
+  font-family: var(--font-hand);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--burgundy);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hero__eyebrow::before,
+.section__eyebrow::before {
+  content: '';
+  width: 26px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: rotate(-1.2deg);
+}
+
+/* ==========================================================================
+   Three things that happen to words
+   ========================================================================== */
+
+/* 1. THE SWEEP — a marker line pulled across a word, left to right, with the
+      text sitting on top of it. Inset from the left so it looks laid down by
+      a hand rather than clipped by a box. */
+.sweep {
+  position: relative;
+  display: inline;
+  isolation: isolate;
+  padding: 0 0.06em;
+}
+.sweep::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: -0.04em;
+  right: -0.04em;
+  top: 0.1em;
+  bottom: 0.06em;
+  border-radius: 3px 7px 5px 4px;
+  background: var(--sweep-colour, rgba(93, 2, 42, 0.14));
+  transform-origin: left center;
+  transform: scaleX(1) rotate(-0.4deg);
+}
+
+.js .sweep::before {
+  transform: scaleX(0) rotate(-0.4deg);
+  transition: transform 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: var(--sweep-delay, 0.25s);
+}
+.js .sweep.is-in::before,
+.js .is-in .sweep::before {
+  transform: scaleX(1) rotate(-0.4deg);
+}
+.js.no-motion .sweep::before {
+  transform: scaleX(1) rotate(-0.4deg);
+  transition: none;
+}
+
+/* the same sweep, in solid burgundy with white text — for one word per page */
+.sweep--solid {
+  --sweep-colour: var(--burgundy);
+  color: #fff;
+}
+.sweep--solid::before {
+  border-radius: 6px 10px 7px 5px;
+}
+
+/* 2. THE SCRIBBLE — a hand-drawn underline that draws itself. Two strokes,
+      ever so slightly out of alignment, because one straight line is a
+      typesetter's underline and two wobbling ones are a person's. */
+.scribble {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+.scribble > svg {
+  position: absolute;
+  left: -2%;
+  width: 104%;
+  bottom: -0.28em;
+  height: 0.34em;
+  overflow: visible;
+  pointer-events: none;
+}
+.scribble path {
+  fill: none;
+  stroke: var(--burgundy);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-dasharray: 200;
+  stroke-dashoffset: 0;
+}
+.js .scribble path {
+  stroke-dashoffset: 200;
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.js .scribble.is-in path,
+.js .is-in .scribble path {
+  stroke-dashoffset: 0;
+}
+.js .scribble.is-in path:last-child,
+.js .is-in .scribble path:last-child {
+  transition-delay: 0.18s;
+}
+.js.no-motion .scribble path {
+  stroke-dashoffset: 0;
+  transition: none;
+}
+
+/* 3. THE CIRCLE — a ring drawn round a word, in the margin of a correction */
+.circled {
+  position: relative;
+  display: inline-block;
+  padding: 0 0.1em;
+  /* stop an inline-block sitting on the baseline from dragging the ring down */
+  vertical-align: baseline;
+}
+/* The span is an inline-block, so its height is the LINE HEIGHT, not the
+   glyph height — with a 0.94 line-height that box is shorter than the caps.
+   Size the ring from the font size instead and centre it on the line box, so
+   it clears the letters no matter what line-height the heading happens to
+   use. The ring's own path only fills the middle ~90% of its box, so the box
+   is deliberately larger than the text. */
+.circled > svg {
+  position: absolute;
+  /* the path fills its viewBox, so this box IS the ring: a little wider and
+     taller than the text, centred on the line box */
+  inset: 50% auto auto -0.3em;
+  width: calc(100% + 0.6em);
+  /* just taller than cap-height-to-descender: enough room for the stroke to
+     sit outside the letters without invading the line above */
+  height: 1.24em;
+  margin-top: -0.635em;
+  overflow: visible;
+  pointer-events: none;
+}
+.circled path {
+  fill: none;
+  stroke: var(--burgundy);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  /* pathLength={100} on the path normalises this: the dash maths no longer
+     depends on how long the ring happens to be in user units */
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+}
+.js .circled path {
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset 1.15s cubic-bezier(0.3, 1, 0.4, 1);
+  transition-delay: 0.35s;
+}
+.js .circled.is-in path,
+.js .is-in .circled path {
+  stroke-dashoffset: 0;
+}
+.js.no-motion .circled path {
+  stroke-dashoffset: 0;
+  transition: none;
+}
+
+/* ==========================================================================
+   The bar
+   ========================================================================== */
+
+.lp-bar,
+.bar {
+  padding-inline: var(--edge);
+  height: var(--bar-h);
+}
+
+.lp-bar__brand svg,
+.lp-bar__brand {
+  transition: transform 0.3s var(--ease-out);
+}
+.lp-bar__brand:hover {
+  transform: rotate(-1.5deg) scale(1.03);
+}
+
+.lp-nav a {
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.006em;
+  position: relative;
+  padding: 6px 2px;
+}
+.lp-nav a::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--burgundy);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.28s var(--ease-out);
+}
+.lp-nav a:hover::after {
+  transform: scaleX(1);
+}
+
+/* --- credits, in the bar -------------------------------------------------- */
+
+.credits {
+  height: 32px;
+  gap: 9px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  transition:
+    transform 0.22s var(--ease-out),
+    border-color 0.22s var(--ease),
+    box-shadow 0.22s var(--ease);
+}
+.credits:hover {
+  transform: translateY(-1px);
+  border-color: rgba(93, 2, 42, 0.3);
+  box-shadow: 0 8px 20px -12px rgba(93, 2, 42, 0.4);
+}
+.credits__dots b {
+  width: 5.5px;
+  height: 5.5px;
+}
+.credits__dots b[data-on='true'] {
+  background: var(--burgundy);
+  box-shadow: 0 0 0 1.5px rgba(93, 2, 42, 0.14);
+}
+.credits__count b {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variation-settings: 'wght' 700, 'opsz' 20;
+  font-size: 14px;
+  letter-spacing: -0.03em;
+}
+
+/* ==========================================================================
+   The hero
+   ========================================================================== */
+
+.hero {
+  padding-top: clamp(44px, 6vw, 84px);
+  padding-bottom: clamp(48px, 7vw, 96px);
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  gap: clamp(32px, 5vw, 80px);
+  position: relative;
+}
+
+.hero__copy {
+  max-width: none;
+}
+
+.hero__title {
+  margin-top: 20px;
+}
+
+.hero__title em {
+  font-style: normal;
+  color: var(--burgundy);
+}
+
+.hero__line {
+  margin-top: 26px;
+  max-width: 40ch;
+}
+
+.hero__cta {
+  margin-top: 34px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+}
+
+.hero__privacy {
+  max-width: 30ch;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* a hand margin note beside the hero, in the product's own voice */
+.hero__note {
+  position: absolute;
+  right: var(--edge);
+  bottom: clamp(20px, 4vw, 56px);
+  max-width: 13ch;
+  font-family: var(--font-hand);
+  font-size: 22px;
+  line-height: 1.05;
+  color: var(--burgundy);
+  transform: rotate(-3.5deg);
+  text-align: center;
+  pointer-events: none;
+}
+.hero__note svg {
+  display: block;
+  margin: 6px auto 0;
+  width: 46px;
+  height: 30px;
+}
+
+@media (max-width: 1100px) {
+  .hero__note {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Buttons
+   ========================================================================== */
+
+.btn {
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition:
+    transform 0.2s var(--ease-out),
+    box-shadow 0.24s var(--ease),
+    background 0.2s var(--ease);
+}
+.btn:hover {
+  transform: translateY(-2px);
+}
+.btn:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.btn--brand,
+.btn--google {
+  box-shadow: 0 14px 30px -16px rgba(93, 2, 42, 0.55);
+}
+
+.btn--ghost {
+  border-radius: 999px;
+}
+
+/* the marker dot that trails the primary button's arrow */
+.btn--google svg:last-child,
+.btn--brand svg:last-child {
+  transition: transform 0.25s var(--ease-out);
+}
+.btn--google:hover svg:last-child,
+.btn--brand:hover svg:last-child {
+  transform: translateX(3px);
+}
+
+/* ==========================================================================
+   The sections
+   ========================================================================== */
+
+.section {
+  padding-top: clamp(64px, 9vw, 132px);
+  padding-bottom: clamp(64px, 9vw, 132px);
+}
+
+.section__lead {
+  margin-top: 20px;
+  max-width: 58ch;
+}
+
+/* --- the closing panel ---------------------------------------------------- */
+
+.close__panel {
+  border-radius: var(--radius-xl);
+  position: relative;
+  overflow: hidden;
+}
+.close__panel::after {
+  content: '';
+  position: absolute;
+  inset: auto -12% -40% -12%;
+  height: 62%;
+  background: radial-gradient(ellipse at 50% 100%, rgba(255, 255, 255, 0.1), transparent 70%);
+  pointer-events: none;
+}
+
+.close__title {
+  font-size: clamp(34px, 4.4vw, 62px);
+  color: #fff;
+  max-width: 18ch;
+}
+
+/* ==========================================================================
+   The product's own pages — same voice, calmer
+   ========================================================================== */
+
+.page__title {
+  font-size: clamp(30px, 3.6vw, 46px);
+  font-variation-settings: 'wght' 700, 'opsz' 48;
+}
+
+.dash__hello {
+  font-size: clamp(36px, 4.8vw, 62px);
+  font-variation-settings: 'wght' 700, 'opsz' 64;
+  max-width: 20ch;
+}
+
+.dash__hello .hand {
+  display: inline-block;
+  transform: rotate(-2deg);
+  color: var(--burgundy);
+}
+
+.bar__link,
+.bar__code,
+.menu__item {
+  font-family: var(--font-ui);
+}
+
+/* the paper cards: a little lift and a scribble on hover */
+.paper {
+  transition:
+    transform 0.34s var(--ease-out),
+    border-color 0.3s var(--ease),
+    box-shadow 0.36s var(--ease);
+}
+.papers--three .paper:hover,
+.catcard:hover {
+  transform: translateY(-5px) rotate(-0.25deg);
+}
+
+.paper__code,
+.catcard__code {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variation-settings: 'wght' 700, 'opsz' 14;
+  letter-spacing: 0.02em;
+  font-size: 12px;
+}
+
+.paper__stat b,
+.catcard__stats b {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variation-settings: 'wght' 700, 'opsz' 24;
+}
+
+/* the step numbers, in the hand */
+.lp-step__n {
+  font-family: var(--font-hand);
+  font-weight: 700;
+  font-size: 30px;
+  color: var(--burgundy);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js .sweep::before,
+  .js .scribble path,
+  .js .circled path {
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+    transition: none !important;
+  }
+}
+
+/* --- the line of facts under the hero ------------------------------------ */
+
+.hero__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 30px;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
+.hero__facts > span {
+  white-space: nowrap;
+}
+.hero__facts .scribble {
+  color: var(--ink);
+  font-weight: 600;
+}
+.hero__facts .scribble path {
+  stroke-width: 2.8;
+}
+
+@media (max-width: 700px) {
+  .hero__facts {
+    margin-top: 24px;
+    font-size: 11.5px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   The headline, corrected.
+
+   Bricolage at 700 and 112px in a 1.06fr column is 6 short lines: too heavy
+   for a long headline, and the line breaks stop being a choice. 600 at a size
+   that fits "the page." on one line is the same voice, read out loud.
+   -------------------------------------------------------------------------- */
+
+.hero__title {
+  font-size: clamp(40px, 5.4vw, 76px);
+  font-variation-settings: 'wght' 600, 'opsz' 96;
+  letter-spacing: -0.042em;
+  line-height: 0.98;
+  max-width: 12ch;
+}
+
+.hero__title em {
+  font-family: var(--font-hand);
+  font-style: normal;
+  font-weight: 700;
+  font-size: 1.12em;
+  letter-spacing: -0.01em;
+  color: var(--burgundy);
+  line-height: 0.8;
+  display: inline-block;
+  transform: rotate(-1.5deg);
+}
+
+.section__title {
+  font-size: clamp(30px, 3.9vw, 54px);
+  font-variation-settings: 'wght' 600, 'opsz' 60;
+}
+
+.hero__eyebrow {
+  font-size: 19px;
+  letter-spacing: 0.02em;
+}
+
+/* the privacy line under the button should not be a paragraph */
+.hero__privacy {
+  flex: 1 1 220px;
+}
+
+@media (max-width: 900px) {
+  .hero__title {
+    font-size: clamp(36px, 9vw, 60px);
+    max-width: none;
+  }
+}
+
+/* the privacy line is a footnote to the button, not a column beside it */
+.hero__privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  max-width: 40ch;
+  flex: none;
+}
+.hero__privacy svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* the margin note belongs beside the tablet, not at the foot of the page */
+.hero__note {
+  right: var(--edge);
+  bottom: auto;
+  top: clamp(340px, 42vw, 520px);
+  font-size: 23px;
+  max-width: 11ch;
+}
+
+/* the margin note sits in the white beside the tablet, never on it */
+.hero__note {
+  right: calc(var(--edge) - 22px);
+  top: clamp(430px, 38vw, 500px);
+  max-width: 9ch;
+  font-size: 24px;
+  line-height: 1;
+  text-align: right;
+}
+.hero__note svg {
+  margin-left: auto;
+  margin-right: 6px;
+}
+
+/* the hand underline has to be visible: it is 4px of burgundy at the baseline,
+   not a hairline */
+.scribble path {
+  stroke-width: 4.6;
+}
+.hero__facts .scribble path {
+  stroke-width: 3.4;
+}
+
+@media (max-width: 1100px) {
+  .hero__note {
+    right: var(--edge);
+    top: auto;
+  }
+}
+
+/* a highlight you can actually see: a broad, slightly translucent marker in
+   burgundy, sitting under the word rather than tinting the page */
+.sweep::before {
+  background: var(--sweep-colour, rgba(93, 2, 42, 0.17));
+  top: 0.04em;
+  bottom: 0.02em;
+  border-radius: 4px 9px 6px 5px;
+}
+.sweep--solid::before {
+  background: var(--burgundy);
+}
+
+/* a section eyebrow in the hand gets a little more room */
+.section__eyebrow {
+  margin-bottom: 18px;
+}
+
+/* ==========================================================================
+   The margin.
+   A page with a person's marks on it, beside the words that describe them.
+   ========================================================================== */
+
+.margin__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(32px, 5vw, 88px);
+}
+
+.margin__list {
+  list-style: none;
+  margin: 30px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.margin__list li {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 12px;
+  align-items: start;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.margin__list b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.margin__bullet {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  color: var(--burgundy);
+}
+.margin__bullet--ok {
+  border-color: rgba(93, 2, 42, 0.28);
+  background: rgba(93, 2, 42, 0.05);
+}
+
+/* --- the page ------------------------------------------------------------- */
+
+.margin__page {
+  position: relative;
+  padding-bottom: 18px;
+}
+
+.margin__sheet {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(24px, 3vw, 40px);
+  box-shadow:
+    0 1px 0 rgba(10, 10, 11, 0.03),
+    0 40px 80px -48px rgba(10, 10, 11, 0.32);
+  transform: rotate(-0.5deg);
+}
+
+/* the printed page's ruled lines, faint */
+.margin__sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 27px,
+    rgba(10, 10, 11, 0.055) 27px 28px
+  );
+  background-position: 0 92px;
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 92%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 92%, transparent);
+}
+
+.margin__q {
+  position: relative;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink);
+  max-width: 46ch;
+}
+.margin__q b {
+  font-weight: 600;
+}
+.margin__marks {
+  float: right;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.margin__a {
+  position: relative;
+  margin-top: 22px;
+  font-family: var(--font-hand);
+  font-size: 27px;
+  line-height: 1.1;
+  color: var(--ink);
+  transform: rotate(-0.6deg);
+}
+
+.margin__tick,
+.margin__cross {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 18px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.margin__tick svg {
+  color: #1f7a34;
+  flex: none;
+}
+.margin__cross svg {
+  color: #b3261e;
+  flex: none;
+}
+.margin__tick b {
+  margin-left: auto;
+  font-family: var(--font-hand);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--burgundy);
+  transform: rotate(-4deg);
+}
+
+.margin__note {
+  position: relative;
+  margin-top: 26px;
+  padding-left: 4px;
+  font-family: var(--font-hand);
+  font-size: 24px;
+  line-height: 1.05;
+  color: var(--burgundy);
+  transform: rotate(-1.6deg);
+}
+
+.margin__arrow {
+  display: block;
+  width: 42px;
+  height: 28px;
+  margin: 2px 0 0 64px;
+  transform: rotate(-14deg);
+}
+
+/* a pen cap, so the sheet reads as paper on a desk rather than a card */
+.margin__cap {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  width: 92px;
+  height: 10px;
+  border-radius: 6px;
+  background: var(--burgundy);
+  transform: rotate(-11deg);
+  box-shadow: 0 8px 18px -10px rgba(93, 2, 42, 0.8);
+}
+
+@media (max-width: 980px) {
+  .margin__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+  .margin__sheet {
+    transform: none;
+  }
+}
+
+/* the margin section is a picture beside a paragraph, not a full page */
+.margin {
+  padding-top: clamp(48px, 6.5vw, 96px);
+  padding-bottom: clamp(48px, 6.5vw, 96px);
+}
+.margin__grid {
+  align-items: start;
+}
+.margin__sheet {
+  padding: clamp(22px, 2.4vw, 32px);
+}
+
+/* the pen cap was reading as a stray line */
+.margin__cap {
+  display: none;
+}
+
+/* The note belongs in the white column to the right of the button, pointing
+   back at the tablet — not on top of the tablet. Anchored to the copy column
+   so it can never overlap the demonstration. */
+.hero__note {
+  right: auto;
+  left: calc(50% - 96px);
+  top: clamp(560px, 46vw, 660px);
+  max-width: none;
+  font-size: 23px;
+  line-height: 1.02;
+  text-align: left;
+  transform: rotate(-4deg);
+  white-space: nowrap;
+}
+.hero__note svg {
+  margin: 2px 0 0 26px;
+  width: 52px;
+  height: 34px;
+  transform: rotate(-18deg);
+}
+
+@media (max-width: 1200px) {
+  .hero__note {
+    display: none;
+  }
+}

@@ -15,9 +15,11 @@ import {
   browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
+  getRedirectResult,
   onIdTokenChanged,
   setPersistence,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type Auth,
   type User,
@@ -82,12 +84,57 @@ export function storage(): FirebaseStorage {
   return getStorage(firebaseApp());
 }
 
-/** Google only. The product has no other way in. */
-export async function signInWithGoogle(): Promise<User> {
+function googleProvider(): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const credential = await signInWithPopup(auth(), provider);
-  return credential.user;
+  return provider;
+}
+
+/**
+ * Google, and only Google.
+ *
+ * The popup is the right way in: it keeps the tab the student was reading, and
+ * if they close it nothing has happened. But a popup can also be blocked — by
+ * the browser, by an extension, by an in-app webview that has no popups at all
+ * (Instagram, WhatsApp and the like, which is exactly where a link from a
+ * friend gets opened). When that happens the sign-in used to end there.
+ *
+ * So: try the popup, and if it is blocked, take the whole page to Google
+ * instead. The redirect comes back to the same URL with the credential in the
+ * URL fragment, which `completeRedirectSignIn` picks up on the next load.
+ * Between the two, there is no browser in which the button does nothing.
+ */
+export async function signInWithGoogle(): Promise<User | null> {
+  try {
+    const credential = await signInWithPopup(auth(), googleProvider());
+    return credential.user;
+  } catch (cause) {
+    const code = (cause as { code?: string })?.code ?? '';
+    const blocked =
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment' ||
+      code === 'auth/web-storage-unsupported';
+    if (!blocked) throw cause;
+    // the page is about to leave; the return trip finishes the sign-in
+    await signInWithRedirect(auth(), googleProvider());
+    return null;
+  }
+}
+
+/**
+ * Finish a sign-in that came back from Google.
+ *
+ * Resolves to the user when this page load is the return leg of a redirect
+ * sign-in, and to null on every ordinary load (where there is nothing to
+ * collect and the promise resolves immediately).
+ */
+export async function completeRedirectSignIn(): Promise<User | null> {
+  try {
+    const result = await getRedirectResult(auth());
+    return result?.user ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function signOutOfFirebase(): Promise<void> {
@@ -131,6 +178,28 @@ export async function writeSessionCookie(user: User | null): Promise<void> {
   }
   const token = await user.getIdToken();
   document.cookie = `${SESSION_COOKIE}=${token}; Path=/; Max-Age=3600; SameSite=Lax${secure ? '; Secure' : ''}`;
+}
+
+/**
+ * Make sure the cookie is holding a token that still works, right now.
+ *
+ * `getIdToken()` hands back the cached token when it is still good and mints a
+ * new one when it is not — which is exactly the guarantee the caller needs
+ * before it asks Storage for a file. The failure this prevents is specific: a
+ * tab left open for an hour keeps a cookie whose Max-Age is one hour, the
+ * Storage rules look at that cookie, and the answer is 403 on a file the
+ * student owns. Firing this before the read (and whenever the tab comes back
+ * into view) means the cookie is never older than the page that used it.
+ */
+export async function refreshSession(): Promise<void> {
+  const user = auth().currentUser;
+  if (!user) return;
+  try {
+    await user.getIdToken();
+    await writeSessionCookie(user);
+  } catch {
+    // signed out or offline: the caller will fail its read and say so
+  }
 }
 
 /**

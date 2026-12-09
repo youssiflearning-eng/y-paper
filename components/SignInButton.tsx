@@ -3,7 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { GoogleMark } from '@/components/GoogleMark';
 import { ArrowRightIcon } from '@/components/ui/Icons';
-import { prepareAuth, signInWithGoogle, writeSessionCookie } from '@/lib/firebase/client';
+import {
+  completeRedirectSignIn,
+  prepareAuth,
+  signInWithGoogle,
+  writeSessionCookie,
+} from '@/lib/firebase/client';
 
 /**
  * Google, and only Google.
@@ -71,6 +76,29 @@ export function SignInButton({ label, next = '/dashboard' }: Props) {
     };
   }, []);
 
+  /*
+   * The return leg of a redirect sign-in.
+   *
+   * On an ordinary page load there is nothing waiting and this resolves to
+   * null at once. On the load that comes back from Google it holds the
+   * student, and the same finish line as a popup applies: the cookie first,
+   * then a document navigation, so the server sees the session on its first
+   * request.
+   */
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const user = await completeRedirectSignIn();
+      if (!user || cancelled) return;
+      setBusy(true);
+      await writeSessionCookie(user);
+      if (!cancelled) window.location.assign(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [next]);
+
   // The work starts before the click: the Firebase app, the persistence and
   // the auth instance are prepared while the browser is idle.
   useEffect(() => {
@@ -97,6 +125,9 @@ export function SignInButton({ label, next = '/dashboard' }: Props) {
     try {
       await prepareAuth();
       const user = await signInWithGoogle();
+      // null means the popup was blocked and the page is already on its way to
+      // Google; the redirect comes back through the effect above
+      if (!user) return;
       // The cookie is what the server reads, and it is written — and awaited —
       // before anything navigates. This is the fix for the stale page.
       await writeSessionCookie(user);
