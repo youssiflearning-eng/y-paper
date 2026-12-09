@@ -86,7 +86,8 @@ const DISCOVER_MS = 4_000;
 const CACHE_MS = 10 * 60_000;
 
 const GOOGLE_NO = /(embedding|aqa|imagen|veo|tts|audio|live|learnlm|image)/i;
-const VISION = /(vision|llama-4|scout|maverick|vl|llava|vila|pixtral|kosmos|idefics|internvl|molmo|gemma-3)/i;
+const VISION =
+  /(vision|multimodal|llama-4|scout|maverick|vl|llava|vila|pixtral|kosmos|idefics|internvl|molmo|gemma-3|gpt-4o|gpt-4\.1|gpt-5)/i;
 const NOT_VISION = /(whisper|tts|embed|guard|rerank|safety|moderation)/i;
 
 function scoreGoogle(id: string): number {
@@ -103,6 +104,9 @@ function scoreGoogle(id: string): number {
 function scoreVision(id: string): number {
   let score = 0;
   if (/llama-4/i.test(id)) score += 20;
+  if (/gpt-5/i.test(id)) score += 22;
+  if (/gpt-4\.1/i.test(id)) score += 16;
+  if (/gpt-4o/i.test(id)) score += 12;
   if (/qwen3|qwen-3/i.test(id)) score += 18;
   if (/nemotron/i.test(id)) score += 14;
   if (/(^|[^a-z])(vl|vision)/i.test(id)) score += 6;

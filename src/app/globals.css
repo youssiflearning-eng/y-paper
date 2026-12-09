@@ -736,3 +736,57 @@ button {
     display: inline !important;
   }
 }
+
+/* ===============================================================
+   Clarity pass.
+   No frosted glass, no prism rim, no sheen, no decorative blobs.
+   Every surface a person reads or taps is a plain white card with a
+   hairline and a quiet shadow, so the page behind it is never
+   guessed at. Colour stays where it means something.
+   =============================================================== */
+
+.liquid,
+.glass,
+.ws-bar,
+.reader__bar,
+.mp-bar,
+.site-bar,
+.rim-surface,
+.credit-pill {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  border: 1px solid var(--wash-12) !important;
+  box-shadow:
+    0 1px 2px -1px rgba(23, 12, 121, 0.12),
+    0 18px 40px -34px rgba(23, 12, 121, 0.4) !important;
+}
+
+.glass--indigo,
+.glass--indigo .glass__face {
+  background-color: var(--indigo) !important;
+  background-image: none !important;
+  border-color: var(--indigo) !important;
+}
+
+.glass__face,
+.glass__prism,
+.glass__rim,
+.liquid::after {
+  display: none !important;
+}
+
+.mint-stage {
+  background: var(--mint-tint) !important;
+}
+
+.mint-stage__field {
+  background: var(--mint-tint) !important;
+}
+
+.mint-stage__circle,
+.mint-stage__bar,
+.mint-stage__stripe {
+  display: none !important;
+}

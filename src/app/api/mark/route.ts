@@ -268,53 +268,71 @@ export async function POST(request: Request) {
   const order = pool.map((_, i) => pool[(start + i) % pool.length]);
 
   const deadline = now + BUDGET_MS;
-  let lastStatus = 0;
-  let answered = "";
-  let tried = 0;
   const attempts: string[] = [];
+  const prompt = instruction(input);
 
-  for (const target of order) {
-    if (tried >= MAX_TRIES || Date.now() > deadline) break;
-    tried += 1;
-
+  /** one attempt at one target: the text it answered with, or null */
+  const attempt = async (target: Target): Promise<string | null> => {
     let reply: { status: number; body: string };
     try {
-      reply = await ask(target, instruction(input), mime, data);
+      reply = await ask(target, prompt, mime, data);
     } catch {
       attempts.push("timeout");
-      lastStatus = 0;
-      continue;
+      return null;
     }
 
     if (reply.status < 200 || reply.status >= 300) {
       attempts.push(`${reply.status} ${reasonOf(reply.status, reply.body)}`.trim());
-      lastStatus = reply.status;
       if (RATE_LIMIT.has(reply.status)) COOLED.set(targetId(target), Date.now() + COOLDOWN_MS);
-      console.error(`marking: attempt ${tried} answered ${reply.status}`);
-      // every failure moves on: one dead model name must never end the walk
-      continue;
+      console.error(`marking: an attempt answered ${reply.status}`);
+      return null;
     }
 
     let text = answerText(target, reply.body);
-    if (!text.trim() && target.kind === "google") {
-      // some of these models answer an empty part when they are forced into
-      // JSON mode; ask the same one again, plainly, before leaving it
+    if (!text.trim()) {
+      // an empty part in JSON mode: ask the same one again, plainly
       try {
-        const again = await ask(target, instruction(input), mime, data, true);
+        const again = await ask(target, prompt, mime, data, true);
         if (again.status >= 200 && again.status < 300) text = answerText(target, again.body);
       } catch {
         /* the next target will do */
       }
     }
     if (!text.trim()) {
-      // answered, but with nothing usable: the next key may do better
       attempts.push(`${reply.status} empty`);
-      lastStatus = 0;
-      continue;
+      return null;
     }
-    answered = text;
+    return text;
+  };
+
+  // The first two targets are asked at the same time and the first usable
+  // answer wins, so one slow service never holds the page. Everything after
+  // them is asked in turn while there is budget left.
+  let answered = "";
+  let lastStatus = 0;
+
+  const pair = order.slice(0, 2);
+  if (pair.length === 2) {
+    const raced = await Promise.all(pair.map(attempt));
+    const won = raced.find((text): text is string => Boolean(text));
+    if (won) answered = won;
+  } else if (pair.length === 1) {
+    answered = (await attempt(pair[0])) ?? "";
+  }
+
+  if (answered) {
     lastStatus = 200;
-    break;
+  } else {
+    for (const target of order.slice(2)) {
+      if (Date.now() > deadline) break;
+      if (attempts.length >= MAX_TRIES) break;
+      const text = await attempt(target);
+      if (text) {
+        answered = text;
+        lastStatus = 200;
+        break;
+      }
+    }
   }
 
   if (lastStatus !== 200) {
