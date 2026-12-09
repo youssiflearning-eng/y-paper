@@ -55,6 +55,10 @@ export default function TermsPage() {
             file is no longer available rather than showing something else in its place.
           </p>
           <p>
+            y-Paper links only to hosts that publish a paper openly. A site that keeps its files behind an unlock or a
+            password is not scraped and not linked.
+          </p>
+          <p>
             The list of papers is read from PMT&rsquo;s own listings
             {catalogueSource === "pmt" && catalogueGeneratedAt ? ` (last read ${catalogueGeneratedAt})` : ""}. A paper
             appears in the catalogue only if its file could be reached when that list was built, so what you see is

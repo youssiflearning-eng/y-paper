@@ -96,7 +96,9 @@ function slugFrom(url) {
   const sessionId = SESSIONS.get(m[1].toLowerCase());
   if (!sessionId) return null;
   const year = Number(m[2]);
-  if (year < 2015 || year > 2030) return null;
+  // everything PMT publishes for the three syllabuses: it reaches back to 2002
+  // and forward to whatever series has just been released
+  if (year < 2002 || year > 2031) return null;
   const variant = m[3] ? Number(m[3]) : 1;
   const kind = m[4].toUpperCase();
 
