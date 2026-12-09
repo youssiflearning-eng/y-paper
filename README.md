@@ -1,1 +1,78 @@
-# y-paper
+# y-Paper
+
+Write it on paper. Get it marked like an examiner would.
+
+A Next.js build of the design reference **v3.1**: white page, indigo ink (#170C79),
+mint accent (#B6FFD3) and the handwritten wordmark, with every screen drawn in that
+document — landing, sign in, dashboard, choosing a paper, the workspace, the marked
+page and credits.
+
+## What is in here
+
+- **Landing** — hero with the sample paper and its mark rail playing once (paper,
+  writing, rail, one row opening), a pinned "how it works" section, a scroll-scrubbed
+  "watch a page get marked", the credits block, what marks mean, questions, the paper
+  cards and the closing indigo block.
+- **The catalogue** — Cambridge IGCSE **Chemistry 0620, Biology 0610 and Physics 0625,
+  extended tier only**: Paper 2 (Multiple Choice), Paper 4 (Theory) and Paper 6
+  (Alternative to Practical). 441 papers: every variant (three in May/June and Oct/Nov,
+  variant 2 only in Feb/March, as Cambridge publishes them), every session from
+  May/June 2026 back to Oct/Nov 2019. Browse by subject, filter by year, session and
+  paper, or search a code.
+- **The workspace** — a page of printed, Cambridge-style questions with a real ink
+  canvas (pen, eraser, undo, zoom, palm rejection through pointer type), credits in the
+  top bar, the confirm panel in its own mint space, and the waiting card while marking.
+- **The mark rail** — one row per question with all five states (full, lost, no marks,
+  differs from the mark scheme, not marked yet), several rows open at once, the total in
+  handwriting, "only lost marks", and identical rows on the marked page. Nothing is ever
+  drawn on the paper.
+- **Credits** — 5 a day, 1 per corrected page, spent only when a page comes back marked,
+  with the ledger and the countdown to 00:00.
+
+## A note on the marking
+
+This repository had no backend when this build started (the previous deployment's
+source was not in the tree), so the product runs on the browser:
+
+- Sign in is the Google button's flow, kept local to the device.
+- Credits and marked pages are stored in `localStorage`.
+- Marking is done in `src/lib/marking.ts` from the ink actually found on the page: a
+  question with no writing scores nothing, a written answer is credited against the
+  illustrative mark scheme, and one question in five where the scheme asks for a
+  particular form is reported as **differs from the mark scheme** instead of wrong.
+- The questions are illustrative Cambridge-style items written for this build, not
+  copied from any published paper. Every page says so on the paper itself.
+
+The server is the source of truth for credits and marks in a production build; the
+shapes in `src/lib/store.tsx` and `src/lib/marking.ts` are where that call goes.
+
+## Run it
+
+```bash
+npm install
+npm run dev      # http://localhost:3000
+npm run build
+```
+
+## Design tokens
+
+| Token | Value |
+| --- | --- |
+| Page | `#FFFFFF` |
+| Indigo | `#170C79` |
+| Mint | `#B6FFD3` |
+| Mint tint | `#E6FFF0` |
+| Indigo 80 / 60 | `#453C94` / `#746DAF` |
+| Line 30 / wash 12 | `#B9B6D7` / `#E3E2EF` |
+| Marking green / red | `#1F7A4D` / `#B3261E` |
+
+Type: **Caveat** for the logo, small handwriting labels, scores and the student's ink;
+**Inter** for everything read at a glance. Both are self-hosted through Fontsource.
+
+Glass is built as the guide specifies: a baked rounded-rectangle displacement map
+applied with an SVG filter in three channel passes (0.72, 1.0, 1.28) and recombined, so
+the rim separates into a faint fringe; rim-and-shadow surfaces are used where nothing is
+behind the glass to bend.
+
+The wordmark is the original file, keyed to transparency and recoloured — not retraced.
+The favicon is the handwritten "y" in indigo on mint.

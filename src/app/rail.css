@@ -1,0 +1,314 @@
+/* ===============================================================
+   The mark rail: nothing is ever drawn on the paper.
+   =============================================================== */
+
+.rail-head__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rail-head__title {
+  font-size: 24px;
+  line-height: 1;
+  color: var(--indigo);
+}
+
+.rail-head__total {
+  font-size: 34px;
+  line-height: 0.9;
+  color: var(--indigo);
+  letter-spacing: 0.5px;
+}
+
+.rail-head__total.is-empty {
+  color: var(--indigo-60);
+}
+
+.rail-head__segments {
+  display: flex;
+  gap: 4px;
+  margin: 10px 0 6px;
+  height: 6px;
+}
+
+.rail-head__segment {
+  flex: 1;
+  border-radius: 3px;
+  transition: background-color var(--base) linear;
+}
+
+.rail-head__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  line-height: 15px;
+  color: var(--indigo-60);
+  flex-wrap: wrap;
+}
+
+.rail-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--indigo-80);
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+
+.rail-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rail-switch__box {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--indigo-60);
+  border-radius: 3px;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: #fff;
+  transition: background-color var(--fast) linear, border-color var(--fast) linear;
+}
+
+.rail-switch input:checked ~ .rail-switch__box {
+  background: var(--indigo);
+  border-color: var(--indigo);
+}
+
+.rail-switch input:focus-visible ~ .rail-switch__box {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+}
+
+/* ---------------- one row ---------------- */
+
+.rail-row {
+  position: relative;
+  background: #fff;
+  border: 1.5px solid var(--wash-12);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: background-color var(--fast) linear, border-color var(--fast) linear;
+}
+
+.rail-row--open {
+  background: var(--mint-tint);
+  border-color: var(--indigo);
+}
+
+.rail-row--unmarked {
+  border-style: dashed;
+  border-color: var(--line-30);
+}
+
+.rail-row__bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+}
+
+.rail-row__head {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto 44px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 7px 5px 7px 16px;
+  text-align: left;
+  background: none;
+  transition: background-color var(--fast) linear, transform var(--fast) var(--ease-out);
+}
+
+button.rail-row__head {
+  cursor: pointer;
+}
+
+button.rail-row__head:hover {
+  background: rgba(182, 255, 211, 0.32);
+}
+
+button.rail-row__head:active {
+  transform: scale(0.995);
+}
+
+.rail-row--open .rail-row__head:hover {
+  background: transparent;
+}
+
+.rail-row__num {
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid var(--indigo);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-hand);
+  font-weight: 700;
+  font-size: 19px;
+  color: var(--indigo);
+  background: #fff;
+  transition: background-color var(--fast) linear, color var(--fast) linear;
+}
+
+.rail-row--open .rail-row__num {
+  background: var(--indigo);
+  color: #fff;
+}
+
+.rail-row--unmarked .rail-row__num {
+  border-color: var(--line-30);
+  color: var(--indigo-60);
+  background: transparent;
+}
+
+.rail-row__mid {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rail-row__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--indigo);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rail-row__state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--indigo-80);
+  flex-wrap: wrap;
+}
+
+.rail-row__squares {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 1px;
+}
+
+.rail-row__square {
+  width: 8px;
+  height: 8px;
+  border: 1.25px solid;
+  border-radius: 2px;
+}
+
+.rail-row__score {
+  font-family: var(--font-hand);
+  font-weight: 700;
+  font-size: 32px;
+  line-height: 0.9;
+  padding: 0 4px 2px 2px;
+  white-space: nowrap;
+}
+
+.rail-row__score--chip {
+  background: var(--red);
+  color: #fff;
+  border-radius: 6px;
+  padding: 3px 8px 4px;
+  font-size: 27px;
+}
+
+.rail-row__chevron {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--indigo);
+}
+
+.rail-row__body {
+  padding: 0 16px 15px 22px;
+  animation: rail-body 320ms var(--ease-out);
+}
+
+@keyframes rail-body {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rail-label {
+  margin-top: 12px;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--indigo-60);
+}
+
+.rail-points {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--indigo-80);
+}
+
+.rail-points li {
+  display: grid;
+  grid-template-columns: 13px 1fr;
+  gap: 5px;
+}
+
+.rail-points__icon {
+  padding-top: 1px;
+  color: var(--mark-green);
+}
+
+.rail-points li.is-lost .rail-points__icon {
+  color: var(--red);
+}
+
+.rail-points__mark {
+  color: var(--indigo-60);
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-line {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--indigo-80);
+}
+
+.rail-answer {
+  margin-top: 2px;
+  font-size: 23px;
+  line-height: 26px;
+  color: var(--indigo);
+}
+
+.rail-lost-note {
+  margin-top: 10px;
+  font-size: 10.5px;
+  color: var(--indigo-60);
+}
