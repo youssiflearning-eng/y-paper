@@ -119,6 +119,20 @@ export async function POST(
   }
 
   // 4. recompute the idempotency key on the server
+  //
+  // A paper without a mark scheme cannot be marked: the model would be asked to
+  // invent the answers. The student is told so, and no page is spent.
+  if (!paper.markSchemeText || paper.markSchemeText.trim().length === 0) {
+    return Response.json(
+      {
+        error: 'mark_scheme_missing',
+        detail: 'this paper has no mark scheme, so it cannot be marked yet',
+        refunded: true,
+      },
+      { status: 422 },
+    );
+  }
+
   const key = idempotencyKey(paperId, pageNo, inkVersion, paper.markSchemeVersion);
   if (body.idempotencyKey && body.idempotencyKey !== key) {
     return Response.json(

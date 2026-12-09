@@ -20,9 +20,10 @@ interface Props {
  *
  * The student supplies his own question paper. The file goes into his own
  * private space in Cloud Storage and the rules make sure nobody else can read
- * it. Nothing is downloaded from anywhere, and no mark scheme is required: with
- * one, the marks follow the mark scheme exactly; without one, Y-Paper AI marks
- * from the question and the mark scheme it knows.
+ * it. Nothing is downloaded from anywhere.
+ *
+ * The mark scheme can wait: the paper is written on and kept straight away,
+ * and the mark scheme can be added afterwards, in the paper itself.
  */
 export function BringPaper({
   uid,
@@ -90,7 +91,7 @@ export function BringPaper({
       </div>
 
       <div className="form-field">
-        <label htmlFor="markScheme">The mark scheme (PDF, optional)</label>
+        <label htmlFor="markScheme">The mark scheme (PDF, optional for now)</label>
         <input
           id="markScheme"
           type="file"
@@ -98,8 +99,8 @@ export function BringPaper({
           onChange={(event) => setMarkScheme(event.target.files?.[0] ?? null)}
         />
         <small>
-          The mark scheme is law: a point is only credited when the answer satisfies it, so with it
-          the marks are exact.
+          The mark scheme is law: a point is only credited when the answer satisfies it. You can
+          add it later, in the paper, and the paper becomes markable then.
         </small>
       </div>
 

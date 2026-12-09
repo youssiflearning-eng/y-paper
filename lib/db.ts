@@ -9,8 +9,7 @@ import { adminDb, isAdminConfigured } from './firebase/server';
  *   users/{uid}/papers/{paperId}/pages/{n}/ops/{opId}  ink, append only
  *   users/{uid}/papers/{paperId}/pages/{n}/meta        the page's ink version
  *   users/{uid}/papers/{paperId}/marks/{runId}         a marking run
- *   users/{uid}/quota/claims/{claimId}                 a live page claim
- *   users/{uid}/quota/releases/{claimId}               a claim that was refunded
+ *   users/{uid}/quotaClaims/{claimId}                   a page claim, live or refunded
  *   users/{uid}/audit/{actionId}                       owner overrides and the like
  *
  * Everything a student owns hangs off their own uid, so the security rules can
@@ -68,11 +67,7 @@ export function marksCol(uid: string, paperId: string): CollectionReference {
 }
 
 export function claimsCol(uid: string): CollectionReference {
-  return adminDb().collection(`users/${uid}/quota/claims`);
-}
-
-export function releasesCol(uid: string): CollectionReference {
-  return adminDb().collection(`users/${uid}/quota/releases`);
+  return adminDb().collection(`users/${uid}/quotaClaims`);
 }
 
 export function auditCol(uid: string): CollectionReference {

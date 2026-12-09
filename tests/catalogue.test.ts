@@ -15,10 +15,19 @@ describe('the paper catalogue', () => {
       SUBJECTS.map((s) => s.slug).sort(),
       ['biology', 'chemistry', 'physics'],
     );
+    // the Cambridge codes: Biology 9700, Chemistry 9701, Physics 9702
     assert.deepEqual(
       SUBJECTS.map((s) => s.code).sort(),
-      ['9701', '9702', '9702'],
+      ['9700', '9701', '9702'],
     );
+    for (const subject of SUBJECTS) {
+      assert.equal(
+        new Set(SUBJECTS.map((s) => s.code)).size,
+        SUBJECTS.length,
+        'every subject has its own code',
+      );
+      assert.match(subject.code, /^97\d{2}$/, `${subject.name} has a Cambridge code`);
+    }
   });
 
   it('covers every year of the current syllabus in both sessions', async () => {

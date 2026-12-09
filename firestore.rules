@@ -40,7 +40,7 @@ service cloud.firestore {
       }
 
       // the quota ledger: the server's record, never the browser's
-      match /quota/{anything} {
+      match /quotaClaims/{claimId} {
         allow read: if isOwner(uid);
         allow write: if false;
       }

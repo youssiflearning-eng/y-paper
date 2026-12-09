@@ -745,6 +745,38 @@ textarea {
   padding: 10px 12px 0;
 }
 
+.ws__scheme {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--blush);
+}
+
+.ws__scheme-text {
+  flex: 1 1 320px;
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ink-2);
+}
+
+.ws__scheme-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .ws__page {
   position: relative;
   margin: 0 auto 18px;

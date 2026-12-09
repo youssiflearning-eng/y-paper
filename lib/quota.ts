@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { FieldPath, FieldValue, Timestamp } from 'firebase-admin/firestore';
-import { claimsCol, db, releasesCol } from './db';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { claimsCol, db } from './db';
 import { serverEnv } from './env';
 
 /**
@@ -10,8 +10,9 @@ import { serverEnv } from './env';
  * one Firestore transaction, so a counter in the client is decoration, not a
  * limit: ten parallel requests produce five claims and five refusals.
  *
- * A claim that produced no marking is moved out of the live ledger into the
- * releases ledger, so a failed page costs the student nothing.
+ * A claim that produced no marking is marked as released. It stays in the
+ * ledger as a record of what happened, but it no longer counts against the
+ * limit, and the student may take that page again.
  */
 export const WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -64,6 +65,9 @@ export interface LedgerClaim {
   released: boolean;
 }
 
+/** The states a claim row can be in. */
+export type ClaimState = 'reserved' | 'committed' | 'released';
+
 /** The live claims inside the rolling window, and the oldest of them. */
 export function liveClaimsInWindow(
   claims: LedgerClaim[],
@@ -98,13 +102,11 @@ export function decideClaim(input: {
   live: number;
   limit: number;
 }): QuotaDecision {
-  if (input.existingState) {
-    const state = input.existingState;
-    return {
-      action: 'reuse',
-      state: state === 'committed' ? 'committed' : state === 'released' ? 'released' : 'reserved',
-    };
+  if (input.existingState === 'reserved' || input.existingState === 'committed') {
+    // the same ink is already claimed: it is that claim, whatever it became
+    return { action: 'reuse', state: input.existingState };
   }
+  // a released claim is a page that was given back, so it may be taken again
   if (input.live >= input.limit) return { action: 'refuse' };
   return { action: 'claim' };
 }
@@ -125,31 +127,23 @@ export function quotaStateFrom(input: {
   };
 }
 
-async function releasedIds(userId: string, ids: string[]): Promise<Set<string>> {
-  const out = new Set<string>();
-  if (ids.length === 0) return out;
-  const snapshots = await releasesCol(userId)
-    .where(FieldPath.documentId(), 'in', ids.slice(0, 30))
-    .get();
-  for (const snapshot of snapshots.docs) out.add(snapshot.id);
-  return out;
-}
-
-export async function getQuota(userId: string): Promise<QuotaState> {
-  const limit = serverEnv().quotaLimit;
+/** The claim rows of this student, with their state. */
+async function ledgerRows(userId: string): Promise<LedgerClaim[]> {
   const claims = await claimsCol(userId).where('createdAt', '>=', cutoffTimestamp()).get();
-  const ids = claims.docs.map((doc) => doc.id);
-  const released = await releasedIds(userId, ids);
-
-  const ledger: LedgerClaim[] = [];
+  const rows: LedgerClaim[] = [];
   for (const doc of claims.docs) {
     const at = doc.get('createdAt');
     const millis = at && typeof at.toMillis === 'function' ? at.toMillis() : null;
     if (millis === null) continue;
-    ledger.push({ createdAt: millis, released: released.has(doc.id) });
+    rows.push({ createdAt: millis, released: doc.get('state') === 'released' });
   }
+  return rows;
+}
 
-  const { live, oldest } = liveClaimsInWindow(ledger, Date.now());
+export async function getQuota(userId: string): Promise<QuotaState> {
+  const limit = serverEnv().quotaLimit;
+  const rows = await ledgerRows(userId);
+  const { live, oldest } = liveClaimsInWindow(rows, Date.now());
   return quotaStateFrom({ live, limit, oldest });
 }
 
@@ -171,35 +165,29 @@ export async function claimPage(input: {
   };
 
   await db().runTransaction(async (tx) => {
-    // an idempotent retry finds its own claim and nothing else
+    // every read happens before every write
     const existing = await tx.get(claimRef);
-    if (existing.exists) {
-      const state = String(existing.get('state') ?? 'reserved');
+    const existingState = existing.exists
+      ? String(existing.get('state') ?? 'reserved')
+      : null;
+
+    const window = await tx.get(claims.where('createdAt', '>=', cutoffTimestamp()));
+    let live = 0;
+    for (const doc of window.docs) {
+      if (doc.get('state') === 'released') continue;
+      live += 1;
+    }
+
+    const decision = decideClaim({ existingState, live, limit });
+    if (decision.action === 'reuse') {
       result = {
-        status: state === 'committed' ? 'committed' : state === 'released' ? 'released' : 'reserved',
+        status: decision.state,
         claimId: input.idemKey,
         alreadyClaimed: true,
       };
       return;
     }
-
-    // every read happens before every write
-    const window = await tx.get(claims.where('createdAt', '>=', cutoffTimestamp()));
-    const ids = window.docs.map((doc) => doc.id);
-    const released = new Set<string>();
-    if (ids.length > 0) {
-      const releases = await tx.getAll(...ids.map((id) => releasesCol(input.userId).doc(id)));
-      for (const release of releases) {
-        if (release.exists) released.add(release.id);
-      }
-    }
-
-    const decision = decideClaim({
-      existingState: null,
-      live: window.size - released.size,
-      limit,
-    });
-    if (decision.action !== 'claim') {
+    if (decision.action === 'refuse') {
       result = { status: 'quota_exceeded', claimId: null, alreadyClaimed: false };
       return;
     }
@@ -232,7 +220,10 @@ export async function commitPageMark(
   });
 }
 
-/** The claim failed: it leaves the live ledger and the page is free again. */
+/**
+ * The claim failed: it stops counting against the limit and the page is free
+ * again. The row stays in the ledger, so the attempt is still on the record.
+ */
 export async function releasePageMark(
   userId: string,
   claimId: string,
@@ -241,16 +232,11 @@ export async function releasePageMark(
   const ref = claimsCol(userId).doc(claimId);
   const snapshot = await ref.get();
   if (!snapshot.exists) return;
-  const data = snapshot.data() ?? {};
-  const batch = db().batch();
-  batch.delete(ref);
-  batch.set(releasesCol(userId).doc(claimId), {
-    ...data,
+  await ref.update({
     state: 'released',
     reason,
     releasedAt: FieldValue.serverTimestamp(),
   });
-  await batch.commit();
 }
 
 /** Seconds until the next page frees up. */

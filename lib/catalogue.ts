@@ -101,7 +101,7 @@ export const SUBJECTS: Subject[] = [
     slug: 'biology',
     name: 'Biology',
     blurb: 'Cells, physiology, genetics, ecology and the organisms around you.',
-    code: '9702',
+    code: '9700',
     level: 'A Level',
     components: [
       { slug: 'paper-1', title: 'Paper 1 · Multiple choice', short: 'Paper 1', marks: 60, minutes: 70, kind: 'multiple-choice' },

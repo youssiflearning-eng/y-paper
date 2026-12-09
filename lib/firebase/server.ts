@@ -65,17 +65,31 @@ export function serviceAccount(): ServiceAccount | null {
   return null;
 }
 
-/** True when the privileged writes are possible. */
+/**
+ * True when the privileged writes are possible.
+ *
+ * The service account is what makes them possible in production. Against the
+ * local emulator there is no account to have: the emulator grants the
+ * privileged path to anyone who asks for it, so the tests can exercise the
+ * same code without a credential.
+ */
 export function isAdminConfigured(): boolean {
-  return serviceAccount() !== null;
+  return serviceAccount() !== null || isEmulator();
+}
+
+/** True when this process is pointed at the local Firestore emulator. */
+export function isEmulator(): boolean {
+  return Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 }
 
 export function adminApp(): App {
   const existing = getApps();
   if (existing.length > 0) return existing[0];
   const account = serviceAccount();
+  // the credential is left out when there is no service account: the emulator
+  // needs none, and Google's metadata server is not something to depend on.
   return initializeApp({
-    credential: account ? cert(account) : undefined,
+    ...(account ? { credential: cert(account) } : {}),
     projectId: account?.projectId ?? firebaseProjectId(),
     storageBucket: firebaseStorageBucket(),
   });

@@ -133,7 +133,9 @@ The limit is server-authoritative:
 - The claim happens inside one Firestore transaction
   (`lib/quota.ts`), so ten parallel requests produce five pages and five `429`s.
 - A page that produced no marking — the model failed, or the answer did not
-  survive the validator — is moved out of the live ledger, so it costs nothing.
+  survive the validator — is marked as released. It stops counting against the
+  limit and the student may take that page again, so a failed page costs
+  nothing.
 - A repeated request with the same idempotency key returns the same claim
   instead of a second one.
 - A request whose ink version is stale is refused with `409` before anything is
@@ -141,6 +143,20 @@ The limit is server-authoritative:
 
 `QUOTA_LIMIT` (default `5`) is the only thing that sets the number, and it is
 read from the server's own configuration.
+
+The ledger is `users/{uid}/quotaClaims/{claimId}`, one row per claim, with the
+state on the row (`reserved`, `committed`, `released`). The rules let the owner
+read it and nobody write it.
+
+The transaction is proved against a real Firestore, not only on paper:
+
+```bash
+npm run test:firebase   # starts a local Firestore and runs tests/firestore-quota.test.ts
+```
+
+Those tests claim five pages in parallel and show that the sixth is refused,
+that the same request twice is one claim, that a released page can be taken
+again, and that one student's pages never touch another's.
 
 ---
 
@@ -156,10 +172,15 @@ Without a service account in `.env.local` the app runs, sign-in works, and the
 marking route answers `503`.
 
 ```bash
-npm run typecheck   # both TypeScript projects
-npm test            # the whole suite
-npm run build       # the production build
+npm run typecheck      # both TypeScript projects
+npm test               # the whole suite
+npm run test:firebase  # the suite plus the quota against a real Firestore
+npm run build          # the production build
 ```
+
+`npm test` skips the Firestore tests when there is no emulator, so it stays
+honest on a machine without one. `npm run test:firebase` starts one (no Java
+needed) and runs them.
 
 The Python worker runs on its own:
 
@@ -279,8 +300,8 @@ The bands and the handwritten scores are what the marked PDF carries.
 ## 7. The catalogue
 
 Every past paper of Biology, Physics and Chemistry is in the picker: the
-Cambridge International A Level codes `9702` (Physics), `9701` (Chemistry) and
-`9702` (Biology), from 2016 to 2026, in both the March/June and the
+Cambridge International A Level codes `9700` (Biology), `9701` (Chemistry) and
+`9702` (Physics), from 2016 to 2026, in both the March/June and the
 October/November series, with the components that were sat in each session.
 
 The catalogue is **metadata only**. No Cambridge paper, mark scheme or examiner
@@ -290,7 +311,21 @@ own private space in Cloud Storage.
 
 ---
 
-## 8. The layout of the repository
+## 8. The mark scheme
+
+A paper is marked against a mark scheme, never against the model's memory: a
+point is credited only when the answer satisfies the scheme. The student can
+open a paper without one and write on it straight away, and the paper shows a
+small panel offering to add the mark scheme; the moment it arrives, the paper
+can be marked.
+
+The server refuses a paper with no mark scheme outright (`422`,
+`mark_scheme_missing`) before it claims a page, so a page is never spent on a
+marking that cannot happen.
+
+---
+
+## 9. The layout of the repository
 
 ```
 app/            the three screens and the two API routes
@@ -307,7 +342,7 @@ storage.rules   the ownership policy for the files
 
 ---
 
-## 9. Deploying
+## 10. Deploying
 
 The repository is the deployment: push the branch, and Vercel builds it.
 

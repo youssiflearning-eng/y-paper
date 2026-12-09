@@ -5,6 +5,7 @@ import type { PDFDocumentProxy, PageViewport } from 'pdfjs-dist';
 import { QuotaChip } from '@/components/mark/QuotaChip';
 import { CorrectionPanel, type PanelState } from '@/components/mark/CorrectionPanel';
 import { BringPaper } from '@/components/workspace/BringPaper';
+import { AddMarkScheme } from '@/components/workspace/AddMarkScheme';
 import { AI_BUSY_MESSAGE, AI_UNREADABLE_MESSAGE, AI_UNAVAILABLE_MESSAGE } from '@/lib/brand';
 import type { MarkingSpec } from '@/lib/marking/schema';
 import type { QuotaState } from '@/lib/quota';
@@ -328,6 +329,13 @@ export function Workspace({
         }
         if (response.status === 422) {
           setPanelState('idle');
+          if (payload?.error === 'mark_scheme_missing') {
+            setNotice({
+              kind: 'error',
+              text: 'This paper has no mark scheme yet, so it cannot be marked. Add the mark scheme and try again.',
+            });
+            return;
+          }
           setNotice({ kind: 'info', text: `${AI_UNREADABLE_MESSAGE} That one did not use a page.` });
           return;
         }
@@ -402,8 +410,8 @@ export function Workspace({
         <div className="page__head">
           <h1 className="page__title">{title}</h1>
           <p className="page__sub">
-            Bring the question paper, and this page becomes yours to write on. The mark scheme is
-            optional, but with it the marks follow the mark scheme exactly.
+            Bring the question paper, and this page becomes yours to write on. The mark scheme can
+            come later, but the paper is marked once it is there.
           </p>
         </div>
         <BringPaper
@@ -452,6 +460,21 @@ export function Workspace({
         </button>
         <QuotaChip quota={quota} />
       </div>
+
+      {paper && !paper.markSchemeText ? (
+        <AddMarkScheme
+          uid={uid}
+          paperId={paperId}
+          paper={paper}
+          onSaved={(next) => {
+            setPaper(next);
+            setNotice({
+              kind: 'ok',
+              text: 'The mark scheme is here, so this paper can be marked now.',
+            });
+          }}
+        />
+      ) : null}
 
       {notice ? (
         <div className="ws__notice">
