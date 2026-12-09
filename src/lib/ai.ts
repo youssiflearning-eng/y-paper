@@ -229,7 +229,10 @@ export async function aiTargets(): Promise<Target[]> {
       wanted.splice(wanted.indexOf(fastest), 1);
       wanted.unshift(fastest);
     }
-    for (const model of wanted.slice(0, 5)) {
+    // Groq and NIM answer "no such model" in a fifth of a second, so their lists
+    // are walked wider; Gemini is slower per miss, so it stops at five
+    const width = service.kind === "google" ? 5 : 6;
+    for (const model of wanted.slice(0, width)) {
       for (const key of service.keys) {
         out.push({ kind: service.kind, key, base: service.base, model });
       }
