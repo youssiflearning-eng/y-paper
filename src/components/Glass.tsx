@@ -123,12 +123,20 @@ export function Glass({
 
   const Tag = as as "div";
   const depth = map ? Math.max(8, Math.round(bend * (engaged ? 1.35 : 1))) : 0;
+  // the real thing: the lens map is pushed through backdrop-filter, so what is
+  // behind the glass is bent, and the three colour passes split the rim
+  const lens = map
+    ? {
+        WebkitBackdropFilter: `url(#${filterId}) blur(5px) saturate(1.45) brightness(1.03)`,
+        backdropFilter: `url(#${filterId}) blur(5px) saturate(1.45) brightness(1.03)`,
+      }
+    : {};
 
   return (
     <Tag
       ref={ref as React.RefObject<HTMLDivElement>}
       className={`glass ${tone === "indigo" ? "glass--indigo" : ""} ${engaged ? "is-engaged" : ""} ${className ?? ""}`.trim()}
-      style={{ borderRadius: radius, ...style }}
+      style={{ borderRadius: radius, ...lens, ...style }}
       aria-label={label}
     >
       {map && (
@@ -202,6 +210,7 @@ export function Glass({
       )}
 
       <span className="glass__face" aria-hidden />
+      <span className="glass__prism" aria-hidden />
       <span className="glass__rim" aria-hidden />
       <div className="glass__content">{children}</div>
     </Tag>

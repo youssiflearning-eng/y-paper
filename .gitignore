@@ -6,3 +6,7 @@ out
 next-env.d.ts
 .vercel
 .env*.local
+
+# pdf.js worker and assets are copied from node_modules at build time
+/public/pdfjs
+/public/pdf.worker.min.mjs

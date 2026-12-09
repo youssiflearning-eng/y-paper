@@ -83,7 +83,7 @@ function ChooseInner() {
           ))}
         </div>
 
-        <div className="filters">
+        <div className="filters liquid">
           <label className={`pill-select ${year !== "all" ? "is-on" : ""}`}>
             <select
               aria-label="Year"
@@ -175,7 +175,7 @@ function ChooseInner() {
             ))}
           </div>
 
-          <aside className="selected-panel" aria-live="polite">
+          <aside className="selected-panel liquid" aria-live="polite">
             <p className="caps">Selected</p>
             {selected ? (
               <>

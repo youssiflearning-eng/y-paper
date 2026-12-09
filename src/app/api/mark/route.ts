@@ -48,8 +48,9 @@ function instruction(input: Incoming): string {
     "",
     "The image is the student's handwriting, taken from their page. It may be faint, slanted, crossed out or partly outside the answer space. Read it as an examiner would.",
     "",
-    "Questions on this page:",
-    questions,
+    questions
+      ? `Questions on this page:\n${questions}`
+      : "The questions are printed on the page in the image. Read each printed question and its mark allowance, then mark the student's writing for it.",
     "",
     "Mark each question against its mark scheme points. Award a point only for a statement that earns it; do not award for restating the question, for a crossed out answer, or for a blank.",
     'Set state to "full" when all marks are earned, "lost" when some are, "zero" when the answer is present but earns nothing, "differs" when the answer contradicts the mark scheme in a way that costs the mark (for example the wrong form or the wrong direction), and "unmarked" when there is no writing at all.',
@@ -142,7 +143,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "bad_request", message: "The page could not be read." }, { status: 400 });
   }
 
-  if (!input.image || !input.questions?.length) {
+  if (!input.image) {
     return NextResponse.json(
       { error: "empty_page", message: "There was no writing on this page to mark." },
       { status: 400 },

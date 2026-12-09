@@ -1945,3 +1945,170 @@
     margin-left: 0;
   }
 }
+
+/* ---------------- the real paper, drawn on screen ---------------- */
+
+.ws-realpage {
+  position: relative;
+  z-index: 1;
+  background: #fff;
+}
+
+.pdfpage {
+  position: relative;
+  width: 100%;
+  background: #fff;
+}
+
+.pdfpage__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pdfpage__veil {
+  position: absolute;
+  inset: 0;
+  padding: 9% 10%;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  background: #fff;
+}
+
+.pdfpage__sheet {
+  height: 9px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #eeedf5, #f7f6fb, #eeedf5);
+  background-size: 200% 100%;
+  animation: pdf-sheen 1.6s linear infinite;
+}
+
+.pdfpage__sheet:nth-child(2) {
+  width: 92%;
+}
+
+.pdfpage__sheet:nth-child(3) {
+  width: 97%;
+}
+
+.pdfpage__sheet:nth-child(4) {
+  width: 78%;
+}
+
+.pdfpage__sheet:nth-child(5) {
+  width: 88%;
+}
+
+@keyframes pdf-sheen {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.pdfpage__veil.is-failed {
+  display: none;
+}
+
+/* ---------------- liquid glass, worn by more of the app ---------------- */
+
+/*
+ * The same material as the hero lens, in CSS only: a frosted pane that lifts
+ * what is behind it, a 1px spectrum on the rim where a real lens would split
+ * the edge light, and a white specular along the top. It is deliberately
+ * restrained — a surface, not an ornament — so type on it keeps its contrast.
+ */
+.liquid {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 100% at 12% 0%, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.58) 52%, rgba(255, 255, 255, 0.48)),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.18));
+  -webkit-backdrop-filter: blur(22px) saturate(1.7) brightness(1.04);
+  backdrop-filter: blur(22px) saturate(1.7) brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.55),
+    0 1px 2px -1px rgba(23, 12, 121, 0.14),
+    0 22px 44px -34px rgba(23, 12, 121, 0.55);
+}
+
+.liquid::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: conic-gradient(
+    from 205deg,
+    rgba(255, 92, 158, 0.5),
+    rgba(255, 198, 92, 0.34),
+    rgba(126, 255, 190, 0.4),
+    rgba(92, 208, 255, 0.52),
+    rgba(146, 108, 255, 0.5),
+    rgba(255, 92, 158, 0.48),
+    rgba(255, 92, 158, 0.5)
+  );
+  mix-blend-mode: screen;
+  opacity: 0.7;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* the bars at the top of the app are glass too, with the spectrum only on the
+   edge that meets the page, so text never sits on a colour change */
+.site-bar::after,
+.ws-bar::after,
+.reader__bar::after,
+.mp-bar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 1.5px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 92, 158, 0.34),
+    rgba(255, 198, 92, 0.24) 22%,
+    rgba(126, 255, 190, 0.3) 44%,
+    rgba(92, 208, 255, 0.36) 68%,
+    rgba(146, 108, 255, 0.32)
+  );
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.ws-bar,
+.reader__bar,
+.mp-bar {
+  position: relative;
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .liquid,
+  .ws-bar,
+  .reader__bar,
+  .mp-bar {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .liquid::after,
+  .site-bar::after,
+  .ws-bar::after,
+  .reader__bar::after,
+  .mp-bar::after {
+    display: none;
+  }
+}

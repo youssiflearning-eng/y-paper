@@ -62,7 +62,7 @@ function DashboardInner() {
         </div>
 
         <div className="dash__grid">
-          <section className="dash__card dash__credits" aria-label="Today's credits">
+          <section className="dash__card dash__credits liquid" aria-label="Today's credits">
             <p className="caps">Today&rsquo;s credits</p>
             <div className="dots dots--lg" style={{ marginTop: 4 }}>
               {[1, 2, 3, 4, 5].map((n) => (
@@ -78,7 +78,7 @@ function DashboardInner() {
             </p>
           </section>
 
-          <section className="dash__card dash__continue" aria-label="Continue">
+          <section className="dash__card dash__continue liquid" aria-label="Continue">
             <p className="caps">Continue</p>
             {contPaper ? (
               <>

@@ -6,11 +6,12 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { RequireUser, Splash } from "@/components/AppShell";
 import { Glass, MintStage } from "@/components/Glass";
 import { InkCanvas } from "@/components/InkCanvas";
+import { PaperPage as RealPaperPage } from "@/components/PaperPage";
 import { EraserIcon, PenIcon, UndoIcon, ZoomIcon } from "@/components/icons";
 import { Logo } from "@/components/Logo";
 import { findPaperBySlug } from "@/lib/catalogue";
-import { strokesToPng } from "@/lib/renderInk";
-import { readerHref } from "@/lib/paperLinks";
+import { pageToPng, strokesToPng } from "@/lib/renderInk";
+import { paperFiles, readerHref } from "@/lib/paperLinks";
 import { answerHeight, questionsForPage } from "@/lib/questions";
 import { useStore, type MarkedRecord, type Stroke } from "@/lib/store";
 import type { MarkResult } from "@/lib/marking";
@@ -26,6 +27,10 @@ function WorkspaceInner() {
   const paper = findPaperBySlug(decodeURIComponent(String(params.slug)));
   const startPage = Number(search.get("page") ?? 1);
   const [page, setPage] = useState(Number.isFinite(startPage) ? Math.min(Math.max(1, startPage), paper?.pages ?? 1) : 1);
+  const [pageCount, setPageCount] = useState(paper?.pages ?? 1);
+  const [pdfCanvas, setPdfCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [pdfDown, setPdfDown] = useState(false);
+  const hasPdf = Boolean(paper && paperFiles(paper)) && !pdfDown;
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [tool, setTool] = useState<"pen" | "eraser">("pen");
   const [zoomIdx, setZoomIdx] = useState(0);
@@ -110,7 +115,7 @@ function WorkspaceInner() {
     setMode("marking");
     setProgress(0.12);
 
-    const image = strokesToPng(strokes);
+    const image = hasPdf ? pageToPng(pdfCanvas, strokes) : strokesToPng(strokes);
     if (!image) {
       setFailure({ title: "Nothing to send", text: "The page could not be read. Try writing one more line.", retryable: true });
       setMode("failed");
@@ -131,14 +136,18 @@ function WorkspaceInner() {
           },
           page,
           image,
-          questions: questions.map((q, i) => ({
-            number: q.number ?? i + 1,
-            title: q.title,
-            prompt: q.prompt,
-            marks: q.marks,
-            scheme: q.scheme.map((line) => line.text),
-            options: q.options,
-          })),
+          // on a real paper the questions are printed on the page itself, so the
+          // marking model reads them off the image
+          questions: hasPdf
+            ? []
+            : questions.map((q, i) => ({
+                number: q.number ?? i + 1,
+                title: q.title,
+                prompt: q.prompt,
+                marks: q.marks,
+                scheme: q.scheme.map((line) => line.text),
+                options: q.options,
+              })),
         }),
       });
 
@@ -196,7 +205,7 @@ function WorkspaceInner() {
   };
 
   const goPage = (n: number) => {
-    const next = Math.min(paper.pages, Math.max(1, n));
+    const next = Math.min(pageCount, Math.max(1, n));
     setPage(next);
     setMode("idle");
     router.replace(`/paper/${params.slug}?page=${next}`, { scroll: false });
@@ -232,7 +241,7 @@ function WorkspaceInner() {
           </Link>
         )}
         <span className="ws-bar__meta only-desktop">
-          Page {page} of {paper.pages} ·{" "}
+          Page {page} of {pageCount} ·{" "}
           {marked ? (
             <>marked {new Date(marked.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</>
           ) : saveState === "saving" ? (
@@ -246,7 +255,7 @@ function WorkspaceInner() {
         </span>
 
         <div className="ws-bar__right">
-          <span className="credit-pill rim-surface" style={{ borderRadius: 999 }}>
+          <span className="credit-pill rim-surface liquid" style={{ borderRadius: 999 }}>
             <span className="dots dots--sm" aria-hidden>
               {[1, 2, 3, 4, 5].map((n) => (
                 <span key={n} className={`dot ${n <= creditsLeft ? "is-filled" : ""}`} />
@@ -267,7 +276,7 @@ function WorkspaceInner() {
 
       <div className={`ws-body ${mode !== "idle" ? "has-panel" : ""}`}>
         <nav className="ws-pages" aria-label="Pages">
-          {Array.from({ length: paper.pages }).map((_, i) => {
+          {Array.from({ length: pageCount }).map((_, i) => {
             const n = i + 1;
             const m = getMarked(paper.id, n);
             const ratio = m ? m.result.total / Math.max(1, m.result.available) : null;
@@ -294,39 +303,53 @@ function WorkspaceInner() {
 
         <div className="ws-stage" ref={stageRef}>
           <div className="ws-paper" style={{ width: `min(${720 * PAPER_ZOOM[zoomIdx]}px, 100%)` }}>
-            <div className="ws-paper__inner">
-              <div className="ws-paper__head">
-                <span>
-                  {paper.subjectName} {paper.code} · {paper.sessionLabel}
-                </span>
-                <span>Page {page} of {paper.pages}</span>
+            {hasPdf ? (
+              <div className="ws-realpage">
+                <RealPaperPage
+                  paper={paper}
+                  page={page}
+                  label={`${paper.code} page ${page}`}
+                  onPages={(n) => {
+                    setPageCount(n);
+                    setPage((current) => Math.min(current, n));
+                  }}
+                  onCanvas={setPdfCanvas}
+                  onFail={() => setPdfDown(true)}
+                />
               </div>
-
-              {questions.map((q, i) => (
-                <div className="ws-q" key={`${q.id}-${i}`}>
-                  <p className="ws-q__prompt">
-                    Question {q.number} ({q.marks} {q.marks === 1 ? "mark" : "marks"})
-                  </p>
-                  <p className="ws-q__text">{q.prompt}</p>
-                  {q.options && (
-                    <ul className="ws-q__options">
-                      {q.options.map((o) => (
-                        <li key={o}>{o}</li>
-                      ))}
-                    </ul>
-                  )}
-                  <div
-                    className="ws-q__answer"
-                    data-q-answer={i}
-                    style={{ height: answerHeight(q) }}
-                  />
+            ) : (
+              <div className="ws-paper__inner">
+                <div className="ws-paper__head">
+                  <span>
+                    {paper.subjectName} {paper.code} · {paper.sessionLabel}
+                  </span>
+                  <span>
+                    Page {page} of {pageCount}
+                  </span>
                 </div>
-              ))}
 
-              <p className="ws-foot" style={{ marginTop: 18, fontSize: 9.5, color: "var(--indigo-60)" }}>
-                Illustrative Cambridge-style questions, written for this build. Not a Cambridge paper.
-              </p>
-            </div>
+                {questions.map((q, i) => (
+                  <div className="ws-q" key={`${q.id}-${i}`}>
+                    <p className="ws-q__prompt">
+                      Question {q.number} ({q.marks} {q.marks === 1 ? "mark" : "marks"})
+                    </p>
+                    <p className="ws-q__text">{q.prompt}</p>
+                    {q.options && (
+                      <ul className="ws-q__options">
+                        {q.options.map((o) => (
+                          <li key={o}>{o}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="ws-q__answer" data-q-answer={i} style={{ height: answerHeight(q) }} />
+                  </div>
+                ))}
+
+                <p className="ws-foot" style={{ marginTop: 18, fontSize: 9.5, color: "var(--indigo-60)" }}>
+                  This paper has no file linked, so this is a blank answer sheet in its place.
+                </p>
+              </div>
+            )}
 
             <InkCanvas
               strokes={strokes}
@@ -339,7 +362,7 @@ function WorkspaceInner() {
         </div>
 
         {mode === "idle" ? (
-          <aside className="ws-tools" aria-label="Tools">
+          <aside className="ws-tools liquid" aria-label="Tools">
             <button
               type="button"
               className={`tool ${tool === "pen" ? "is-active" : ""}`}

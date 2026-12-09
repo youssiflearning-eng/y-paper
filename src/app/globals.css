@@ -418,6 +418,38 @@ button {
     linear-gradient(180deg, rgba(23, 12, 121, 0.84), rgba(23, 12, 121, 0.9));
 }
 
+/* dispersion: the rim of a real lens splits the edge light into a thin spectrum.
+   It is a conic ramp, masked to the outer 1.5px, screened over the glass, so it
+   reads even in browsers that will not put an SVG filter in backdrop-filter. */
+.glass__prism {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(
+    from 200deg,
+    rgba(255, 92, 158, 0.75),
+    rgba(255, 196, 92, 0.6),
+    rgba(126, 255, 190, 0.62),
+    rgba(92, 208, 255, 0.78),
+    rgba(146, 108, 255, 0.75),
+    rgba(255, 92, 158, 0.72),
+    rgba(255, 92, 158, 0.75)
+  );
+  mix-blend-mode: screen;
+  opacity: 0.55;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
 /* the specular ring: 2px, brightest on the top left, following the edge */
 .glass__rim {
   position: absolute;
@@ -544,6 +576,7 @@ button {
   }
 
   .glass__face,
+  .glass__prism,
   .glass__rim {
     display: none;
   }
@@ -563,6 +596,10 @@ button {
 
   .glass__face {
     opacity: 0;
+  }
+
+  .glass__prism {
+    opacity: 0.22;
   }
 }
 

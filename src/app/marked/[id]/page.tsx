@@ -5,10 +5,12 @@ import { useParams, useRouter } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { RequireUser, Splash } from "@/components/AppShell";
 import { InkCanvas } from "@/components/InkCanvas";
+import { PaperPage } from "@/components/PaperPage";
 import { Logo } from "@/components/Logo";
 import { RailHeader, RailRow } from "@/components/rail";
 import { findPaperBySlug } from "@/lib/catalogue";
 import { answerHeight, questionsForPage } from "@/lib/questions";
+import { paperFiles } from "@/lib/paperLinks";
 import { useStore } from "@/lib/store";
 
 function MarkedInner() {
@@ -130,6 +132,11 @@ function MarkedInner() {
 
         <div className="mp-paper-wrap">
           <div className="mp-paper">
+            {paperFiles(paper) ? (
+              <div className="ws-realpage">
+                <PaperPage paper={paper} page={page} label={`${paper.code} page ${page}`} />
+              </div>
+            ) : (
             <div className="ws-paper__inner">
               <div className="ws-paper__head">
                 <span>
@@ -156,6 +163,7 @@ function MarkedInner() {
                 </div>
               ))}
             </div>
+            )}
             <InkCanvas strokes={strokes} onChange={() => {}} tool="pen" disabled />
           </div>
         </div>

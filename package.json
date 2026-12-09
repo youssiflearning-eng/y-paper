@@ -8,13 +8,15 @@
     "start": "next start",
     "lint": "next lint",
     "pmt": "node scripts/fetch-pmt.mjs",
-    "prebuild": "node scripts/fetch-pmt.mjs || true"
+    "prebuild": "node scripts/fetch-pmt.mjs || true; node scripts/vendor-pdfjs.mjs",
+    "vendor:pdfjs": "node scripts/vendor-pdfjs.mjs"
   },
   "dependencies": {
     "@fontsource-variable/caveat": "^5.2.5",
     "@fontsource-variable/inter": "^5.2.5",
     "firebase": "^13.4.0",
     "next": "^16.5.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "19.1.1",
     "react-dom": "19.1.1"
   },
