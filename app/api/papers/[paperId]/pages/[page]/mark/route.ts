@@ -3,6 +3,7 @@ import { userFromRequest } from '@/lib/auth';
 import { markPage, ProviderUnreadableError } from '@/lib/ai';
 import { buildMarkingPrompt } from '@/lib/ai/prompt';
 import { convertSpecToPoints } from '@/lib/marking/convert';
+import { markSchemeMissing, markSchemeMissingResponse } from '@/lib/marking/eligibility';
 import { validateMarkingSpec } from '@/lib/marking/schema';
 import { parseImageDataUrl } from '@/lib/image';
 import {
@@ -140,15 +141,8 @@ async function markOnePage(
   //
   // A paper without a mark scheme cannot be marked: the model would be asked to
   // invent the answers. The student is told so, and no page is spent.
-  if (!paper.markSchemeText || paper.markSchemeText.trim().length === 0) {
-    return Response.json(
-      {
-        error: 'mark_scheme_missing',
-        detail: 'this paper has no mark scheme, so it cannot be marked yet',
-        refunded: true,
-      },
-      { status: 422 },
-    );
+  if (markSchemeMissing(paper)) {
+    return markSchemeMissingResponse();
   }
 
   const key = idempotencyKey(paperId, pageNo, inkVersion, paper.markSchemeVersion);
