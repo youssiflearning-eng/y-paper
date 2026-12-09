@@ -1,0 +1,30 @@
+/* The WebGL scene is intentionally a backdrop, not a text-bearing glass panel. */
+.glass-scene-showcase { display: grid; width: min(100% - 2rem, 1320px); grid-template-columns: minmax(220px, .6fr) minmax(0, 1.4fr); align-items: center; gap: clamp(1.25rem, 4vw, 3.5rem); margin: 0 auto clamp(3rem, 8vw, 6rem); }
+.glass-scene-copy h2 { margin-top: .65rem; font-size: clamp(2.25rem, 5.2vw, 4.5rem); font-weight: 600; letter-spacing: -.075em; line-height: .94; }
+.glass-scene-copy h2 span { font-family: var(--font-hand); font-weight: 500; }
+.glass-scene-copy > p:not(.glass-lab-kicker) { max-width: 22rem; margin-top: .85rem; color: color-mix(in srgb, var(--lab-ink) 70%, transparent); font-size: .79rem; line-height: 1.7; }
+.glass-scene-wordmark { width: 126px; height: auto; margin-top: 1.4rem; opacity: .8; }
+.glass-lab[data-theme="dark"] .glass-scene-wordmark { filter: brightness(0) saturate(100%) invert(93%) sepia(8%) saturate(275%) hue-rotate(296deg) brightness(106%) contrast(99%); }
+.glass-webgl-stage { position: relative; min-height: 310px; overflow: hidden; border: 1px solid rgb(var(--glass-burgundy-rgb, 93 2 42) / .18); border-radius: 26px; background: var(--glass-blush, #fef0f0); box-shadow: 0 16px 44px rgb(var(--glass-burgundy-rgb, 93 2 42) / .1); }
+.glass-webgl-stage canvas { display: block; width: 100%; height: 100%; min-height: 310px; }
+.glass-lab[data-theme="dark"] .glass-webgl-stage { border-color: rgb(var(--glass-blush-rgb, 254 240 240) / .2); background: var(--glass-deep-wine, #2a0113); box-shadow: 0 16px 44px rgb(var(--glass-deep-wine-rgb, 42 1 19) / .3); }
+.glass-lab[data-theme="dark"] .glass-scene-note { color: var(--glass-blush, #fef0f0); text-shadow: 0 1px var(--glass-deep-wine, #2a0113); }
+.glass-lab[data-theme="dark"] .glass-scene-fallback { background: var(--glass-deep-wine, #2a0113); }
+.glass-lab[data-theme="dark"] .glass-scene-fallback article { color: var(--glass-burgundy, #5d022a); }
+.glass-lab[data-theme="dark"] .glass-scene-fallback article { border-color: rgb(var(--glass-blush-rgb, 254 240 240) / .3); }
+.glass-lens-handle { position: absolute; z-index: 2; border: 1px solid transparent; border-radius: 50%; background: transparent; padding: 0; cursor: grab; touch-action: none; transform: translate(-50%, -50%); }
+.glass-lens-handle:active { cursor: grabbing; }
+.glass-lens-handle:focus-visible { border-color: var(--glass-burgundy, #5d022a); outline: 2px solid var(--glass-paper-white, #fff); outline-offset: 3px; }
+.glass-scene-note { position: absolute; right: .8rem; bottom: .7rem; left: .8rem; display: flex; justify-content: space-between; gap: .6rem; color: var(--glass-burgundy, #5d022a); font-size: .55rem; font-weight: 750; letter-spacing: .1em; text-shadow: 0 1px var(--glass-paper-white, #fff); pointer-events: none; }
+.glass-scene-fallback { position: absolute; inset: 0; overflow: hidden; background: var(--glass-blush, #fef0f0); }
+.glass-scene-fallback > span { position: absolute; top: -2rem; right: 1rem; color: rgb(var(--glass-burgundy-rgb, 93 2 42) / .12); font-family: var(--font-hand); font-size: 17rem; }
+.glass-scene-fallback article { position: absolute; top: 20%; left: 13%; display: grid; width: 11rem; height: 13rem; align-content: start; gap: .75rem; border: 1px solid rgb(var(--glass-burgundy-rgb, 93 2 42) / .2); background: var(--glass-paper-white, #fff); padding: 1rem; font-size: .56rem; font-weight: 750; letter-spacing: .1em; transform: rotate(-7deg); }
+.glass-scene-fallback article strong { font-size: 1.4rem; letter-spacing: -.05em; line-height: 1.1; }
+.glass-webgl-stage.is-fallback canvas { position: relative; z-index: 1; opacity: 0; }
+.glass-webgl-stage.is-fallback .glass-lens-handle { display: none; }
+@media (max-width: 760px) {
+  .glass-scene-showcase { grid-template-columns: 1fr; }
+  .glass-scene-copy { max-width: 38rem; }
+  .glass-webgl-stage, .glass-webgl-stage canvas { min-height: 250px; }
+}
+@media (prefers-reduced-motion: reduce) { .glass-lens-handle { cursor: default; } }

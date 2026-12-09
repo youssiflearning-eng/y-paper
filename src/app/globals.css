@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./lab/glass-lab.css";
 
 @theme {
   --color-burgundy: #5d022a;
