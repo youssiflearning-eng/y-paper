@@ -6,7 +6,7 @@ Three screens, and nothing else:
 
 | Route | What it is | Signed in? |
 |---|---|---|
-| `/` | The hero: the wordmark, one line, the demonstration on a tablet, **Continue with Google** | No |
+| `/` | The landing page: the wordmark, the demonstration on a tablet, what the product does, what comes back, **Continue with Google** | No |
 | `/papers` | The picker: subject → year → session → paper | Yes |
 | `/p/[code]/[year]/[session]/[component]` | The workspace: the paper, the ink, **Mark this page**, the quota chip, the correction on the right | Yes |
 | `/settings` | One item: delete my account and my papers | Yes |
@@ -274,8 +274,8 @@ marking failure are in `lib/brand.ts`:
 The privacy line on the landing page says the same thing without naming
 anything:
 
-> Marking sends a picture of the page to Y-Paper AI. A third-party AI service
-> reads the handwriting and scores each part.
+> Marking sends a picture of the page to Y-Paper AI, which reads the handwriting
+> and scores each part.
 
 ---
 
@@ -334,6 +334,7 @@ marking that cannot happen.
 ```
 app/            the three screens and the three API routes
 components/     the hero, the picker, the workspace, the correction panel, the quota chip
+components/landing/ the landing sections: the three steps, and the correction
 lib/firebase/   the browser SDK, the admin SDK, and the student's own data
 lib/ai/         the prompt, the dispatch, the adapters
 lib/marking/    the marking schema, the validator, the image-to-PDF geometry
@@ -346,7 +347,34 @@ storage.rules   the ownership policy for the files
 
 ---
 
-## 10. Deploying
+## 10. The landing page
+
+The landing page is one long, light page in five movements: the bar, the hero
+with the live demonstration, the subjects, the three steps, the correction that
+comes back, and the way in.
+
+- **Light only.** There is no dark theme any more: `app/globals.css` defines
+  one palette, and the page is paper-coloured in every browser.
+- **The big words are set in a book face** (`--font-display`), and the
+  handwritten face is kept for the handwriting — the marks, the corrections and
+  the answers, exactly as they appear in the product.
+- **It moves as it is scrolled.** The reveal, the parallax on the tablet and
+  the hairline of progress at the top are CSS scroll-driven animations
+  (`animation-timeline: view()` and `scroll()`): the browser ties them to the
+  scroll position itself, so there is no script to load and nothing to break.
+  Where the browser cannot do that the page is simply still, and with
+  `prefers-reduced-motion: reduce` every one of them is switched off.
+- **It shows the product.** The correction panel is built from
+  `public/landing/landing-fixture.json` — the same fixture the demonstration
+  plays back — so the marks, the issue, the model answer and the tip on the
+  landing page are the product's own.
+
+The privacy line names only **Y-Paper AI** (`AI_NAME` in `lib/brand.ts`); no
+provider, model or version reaches the page.
+
+---
+
+## 11. Deploying
 
 The repository is the deployment: push the branch, and Vercel builds it.
 
@@ -360,7 +388,7 @@ exists.
 
 The canonical address is `https://y-paper.vercel.app`.
 
-### 10.1 One dependency is pinned on purpose
+### 11.1 One dependency is pinned on purpose
 
 `package.json` carries an override:
 
@@ -388,7 +416,7 @@ because it has no business being public.
 
 ---
 
-## 11. The go-live checklist
+## 12. The go-live checklist
 
 The site is deployed and serving at `https://y-paper.vercel.app` — the landing
 page, the picker, the workspace and the settings page all render. What is left
