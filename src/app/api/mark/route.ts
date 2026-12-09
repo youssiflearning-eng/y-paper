@@ -68,8 +68,10 @@ const RATE_LIMIT = new Set([429, 503]);
 const COOLED = new Map<string, number>();
 const COOLDOWN_MS = 60_000;
 
-/** one page never waits on more than this many keys, or for longer than this */
-const MAX_TRIES = 6;
+/** one page never waits on more than this many keys, or for longer than this
+ *  (a key that is out of quota answers in a few hundred milliseconds, so a long
+ *  list is cheap to walk; the budget is what stops a page hanging) */
+const MAX_TRIES = 12;
 const BUDGET_MS = 42_000;
 
 function instruction(input: Incoming): string {
