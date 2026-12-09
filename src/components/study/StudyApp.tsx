@@ -642,7 +642,7 @@ function StatCard({ label, value, detail }: { label: string; value: string; deta
 
 function ProgressDonut({ value }: { value: number }) {
   const circumference = 2 * Math.PI * 16;
-  return <span className="relative flex size-12 items-center justify-center"><svg aria-hidden="true" viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90"><circle cx="20" cy="20" r="16" fill="none" stroke="rgb(93 2 42 / .12)" strokeWidth="3"/><circle cx="20" cy="20" r="16" fill="none" stroke="#5d022a" strokeWidth="3" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - value / 100)} strokeLinecap="round"/></svg><span className="text-[11px] font-semibold tabular-nums">{value}%</span></span>;
+  return <span className="relative flex size-12 items-center justify-center"><svg aria-hidden="true" viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90"><circle cx="20" cy="20" r="16" fill="none" stroke="rgb(93 2 42 / .12)" strokeWidth="3"/><circle cx="20" cy="20" r="16" fill="none" stroke="var(--brand)" strokeWidth="3" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - value / 100)} strokeLinecap="round"/></svg><span className="text-[11px] font-semibold tabular-nums">{value}%</span></span>;
 }
 
 function QuickAction({ icon, label, detail, onClick }: { icon: "topic" | "planner" | "practice" | "note"; label: string; detail: string; onClick: () => void }) {
