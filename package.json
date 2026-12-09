@@ -11,7 +11,7 @@
     "worker": "cd worker && uvicorn app:app --host 0.0.0.0 --port 8080",
     "test": "tsx --test tests/*.test.ts",
     "test:firebase": "sh -c 'hidane --host 127.0.0.1 --port 8080 & emulator=$!; sleep 2; FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_PROJECT_ID=y-papers tsx --test tests/firestore-quota.test.ts; status=$?; kill $emulator 2>/dev/null; exit $status'",
-    "deploy:rules": "firebase deploy --only firestore:rules,storage"
+    "deploy:rules": "npx --yes firebase-tools@15.38.1 deploy --only firestore:rules,storage"
   },
   "dependencies": {
     "firebase": "^13.4.0",
@@ -27,7 +27,6 @@
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "firebase-tools": "^15.38.1",
     "hidane": "^0.7.0",
     "sharp": "^0.35.6",
     "tsx": "^4.23.15",
