@@ -1,0 +1,272 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { MarkOverlay } from '@/components/mark/Overlay';
+import type { MarkingSpec } from '@/lib/marking/schema';
+import fixture from '../../public/landing/landing-fixture.json';
+
+interface HandwritingLine {
+  id: string;
+  text: string;
+  box: { x: number; y: number; w: number; h: number };
+  size: number;
+}
+
+const LINES = fixture.handwriting as HandwritingLine[];
+const SPEC = fixture.spec as MarkingSpec;
+const PAGE = fixture.page;
+
+const SOLVE_MS = 5500;
+const CORRECT_MS = 10000;
+const END_MS = 12000;
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  return reduced;
+}
+
+function useHandFontFamily() {
+  const [family, setFamily] = useState('cursive');
+  useEffect(() => {
+    const read = () => {
+      const value = getComputedStyle(document.documentElement)
+        .getPropertyValue('--font-hand')
+        .trim();
+      if (value) setFamily(`"${value}", "Gochi Hand", cursive`);
+    };
+    read();
+    document.fonts?.ready.then(read).catch(() => undefined);
+  }, []);
+  return family;
+}
+
+/** Measure a string in the handwritten face, in PDF points. */
+function useMeasuredWidth(text: string, size: number, family: string) {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const measure = () => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.font = `${size}px ${family}`;
+      const w = ctx.measureText(text).width;
+      if (!cancelled) setWidth(w);
+    };
+    measure();
+    document.fonts?.ready.then(measure).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [text, size, family]);
+  return width;
+}
+
+function HandwritingLineView({
+  line,
+  family,
+  delay,
+}: {
+  line: HandwritingLine;
+  family: string;
+  delay: number;
+}) {
+  const measured = useMeasuredWidth(line.text, line.size, family);
+  const ratio =
+    measured > 0 ? Math.min(1.4, Math.max(0.6, line.box.w / measured)) : 1;
+  const fontSize = line.size * ratio;
+  const duration = 2600;
+  return (
+    <>
+      <div
+        className="demo__inkline"
+        style={{
+          left: `${line.box.x}px`,
+          top: `${line.box.y}px`,
+          width: `${line.box.w}px`,
+          height: `${line.box.h}px`,
+          fontSize: `${fontSize}px`,
+          lineHeight: `${line.box.h}px`,
+          animationDelay: `${delay}ms`,
+          animationDuration: `${duration}ms`,
+        } as CSSProperties}
+      >
+        {line.text}
+      </div>
+      <div
+        className="demo__pencil"
+        style={{
+          left: `${line.box.x}px`,
+          top: `${line.box.y + line.box.h * 0.35}px`,
+          animationDelay: `${delay}ms`,
+          animationDuration: `${duration}ms`,
+        } as CSSProperties}
+      />
+    </>
+  );
+}
+
+/**
+ * The landing demonstration.
+ *
+ * It is the product's own components: the same overlay the workspace draws, the
+ * same geometry, the same timings. It runs from a fixture in the repo, so it
+ * paints in under a second, costs nothing and keeps working when the model is
+ * rate-limited. No API call, no key, no network after the first paint.
+ */
+export function HeroDemo() {
+  const reduced = useReducedMotion();
+  const family = useHandFontFamily();
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+  const [run, setRun] = useState(0);
+  const [clock, setClock] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [started, setStarted] = useState(false);
+
+  // the page box drives the scale, so the hero and the viewer agree to the pixel
+  useEffect(() => {
+    const el = pageRef.current;
+    if (!el) return;
+    const update = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) setScale(h / PAGE.height);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // off-screen and hidden tabs: the timeline pauses
+  useEffect(() => {
+    const onVisibility = () => setPaused(document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', onVisibility);
+    const el = rootRef.current;
+    let io: IntersectionObserver | null = null;
+    if (el) {
+      io = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) setPaused(true);
+            else setPaused(document.visibilityState === 'hidden');
+          }
+        },
+        { threshold: 0.01 },
+      );
+      io.observe(el);
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      io?.disconnect();
+    };
+  }, []);
+
+  // the clock: one timeline, pausable
+  useEffect(() => {
+    if (!started || reduced) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = now - last;
+      last = now;
+      if (!paused) {
+        setClock((c) => {
+          const next = c + dt;
+          return next > END_MS ? END_MS : next;
+        });
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [started, reduced, paused]);
+
+  useEffect(() => {
+    if (reduced) return;
+    const id = window.setTimeout(() => setStarted(true), 60);
+    return () => window.clearTimeout(id);
+  }, [reduced]);
+
+  const replay = useCallback(() => {
+    setRun((r) => r + 1);
+    setClock(0);
+    setStarted(true);
+  }, []);
+
+  const phase = useMemo(() => {
+    if (reduced && !started) return 'end';
+    if (clock < SOLVE_MS) return 'writing';
+    if (clock < CORRECT_MS) return 'marking';
+    return 'marked';
+  }, [clock, reduced, started]);
+
+  const status = useMemo(() => {
+    if (reduced && !started) return 'The page, marked.';
+    if (phase === 'writing') return 'Writing the answer…';
+    if (phase === 'marking') return 'Marking this page…';
+    return 'Marked.';
+  }, [phase, reduced, started]);
+
+  const showReplay = reduced ? !started : clock >= END_MS;
+
+  return (
+    <div
+      ref={rootRef}
+      className={`demo ${phase === 'end' || (reduced && !started) ? 'is-end' : 'is-playing'}${
+        paused ? ' is-paused' : ''
+      }`}
+    >
+      <div className="demo__card">
+        <div className="demo__frame">
+          <div className="demo__page" ref={pageRef}>
+            {/* the printed page — a y-Paper original, not a real paper */}
+            <img src={fixture.sample} alt="" width={PAGE.width} height={PAGE.height} />
+            <div className="demo__layer" key={run}>
+              {LINES.map((line, index) => (
+                <HandwritingLineView
+                  key={line.id}
+                  line={line}
+                  family={family}
+                  delay={400 + index * 2200}
+                />
+              ))}
+              <MarkOverlay spec={SPEC} scale={scale} animated />
+            </div>
+          </div>
+        </div>
+
+        <div className="demo__toolbar">
+          <span className="demo__mark" aria-hidden="true">
+            Mark this page
+          </span>
+          <span className="demo__status" role="status">
+            {status}
+          </span>
+          {showReplay ? (
+            <button type="button" className="btn btn--ghost" onClick={replay}>
+              {reduced ? 'Play the correction' : 'Replay'}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <p className="visually-hidden">
+        A demonstration: a student writes an answer on a Physics question page, presses
+        Mark this page, and the page comes back marked — the credited line is highlighted
+        green, the line that lost a mark is highlighted red, a handwritten score of 2 out of 2
+        and a score of 1 out of 3 are written beside the printed mark boxes, and a feedback
+        card with the model answer appears in the blank space.
+      </p>
+    </div>
+  );
+}

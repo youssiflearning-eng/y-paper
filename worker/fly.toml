@@ -1,0 +1,28 @@
+# The annotator worker.
+#
+#   fly auth login
+#   fly secrets set WORKER_TOKEN=... -a y-paper-marker
+#   fly deploy
+#
+# auto_stop_machines = "suspend" with min_machines_running = 1 keeps the first
+# mark of the day from being a two-second cold start.
+app = "y-paper-marker"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

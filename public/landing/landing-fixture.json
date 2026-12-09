@@ -1,0 +1,95 @@
+{
+ "sample": "/landing/sample-page.webp",
+ "page": {
+  "width": 595,
+  "height": 842
+ },
+ "handwriting": [
+  {
+   "id": "w1",
+   "text": "Weight = 0.20 × 9.8 = 1.96 N",
+   "box": {
+    "x": 84,
+    "y": 170,
+    "w": 230,
+    "h": 18
+   },
+   "size": 13
+  },
+  {
+   "id": "w2",
+   "text": "W = mgh = 0.20 × 9.8 × 20 = 39",
+   "box": {
+    "x": 84,
+    "y": 256,
+    "w": 205,
+    "h": 18
+   },
+   "size": 13
+  }
+ ],
+ "spec": {
+  "page": {
+   "width": 595,
+   "height": 842
+  },
+  "items": [
+   {
+    "qid": "3(a)",
+    "page": 1,
+    "awarded": 2,
+    "max": 2,
+    "verdict": "correct",
+    "bands": [
+     {
+      "x0": 80,
+      "y0": 167,
+      "x1": 320,
+      "y1": 191
+     }
+    ],
+    "score": {
+     "text": "2/2",
+     "x": 543,
+     "y": 155,
+     "color": "green"
+    },
+    "card": null
+   },
+   {
+    "qid": "3(b)",
+    "page": 1,
+    "awarded": 1,
+    "max": 3,
+    "verdict": "wrong",
+    "bands": [
+     {
+      "x0": 80,
+      "y0": 253,
+      "x1": 295,
+      "y1": 277
+     }
+    ],
+    "score": {
+     "text": "1/3",
+     "x": 543,
+     "y": 229,
+     "color": "red"
+    },
+    "card": {
+     "x": 330,
+     "y": 236,
+     "width": 170,
+     "tag": "[3(b)] · −2 marks",
+     "issue": "The unit is missing: the mark scheme wants the answer in joules.",
+     "correction": "W = mgh = 0.20 × 9.8 × 20 = 39.2 J",
+     "tip": "Write the unit every time."
+    }
+   }
+  ],
+  "total": {
+   "awarded": 3,
+   "max": 5
+  }
+ }
+}
