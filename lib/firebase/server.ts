@@ -11,7 +11,6 @@
  *     is configured the server refuses them rather than pretending.
  */
 import { cert, getApps, initializeApp, type App, type ServiceAccount } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
@@ -96,7 +95,13 @@ export function adminApp(): App {
 }
 
 export function adminAuth() {
-  return getAuth(adminApp());
+  // `firebase-admin/auth` is loaded on demand, not with the rest of the module.
+  // It pulls in the JWKS client, and the version of `jose` that client asks
+  // for is published as an ES module only; a runtime that cannot `require` an
+  // ES module would then fail while loading this file, and every page that
+  // reads a session would go down with it. Loaded here, the failure is one
+  // rejected promise inside the caller's own `try`, and the page still renders.
+  return import('firebase-admin/auth').then(({ getAuth }) => getAuth(adminApp()));
 }
 
 export function adminDb() {

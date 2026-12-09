@@ -25,7 +25,7 @@ export interface Session {
 export async function verifyFirebaseToken(token: string | null | undefined): Promise<SessionUser | null> {
   if (!token) return null;
   try {
-    const decoded = await adminAuth().verifyIdToken(token);
+    const decoded = await (await adminAuth()).verifyIdToken(token);
     return {
       id: decoded.uid,
       email: decoded.email ?? null,

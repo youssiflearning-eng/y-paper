@@ -68,7 +68,7 @@ export async function deleteAccountData(userId: string): Promise<void> {
 
   // and the sign-in itself
   try {
-    await adminAuth().deleteUser(userId);
+    await (await adminAuth()).deleteUser(userId);
   } catch (error) {
     const code = (error as { code?: string }).code ?? '';
     if (!code.includes('not-found')) {

@@ -33,6 +33,13 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ]);
 }
 
+/** True when the marking model has a key, whichever provider it belongs to. */
+function hasModelKey(): boolean {
+  return Object.keys(process.env).some(
+    (key) => key.endsWith('API_KEY') && !key.includes('FIREBASE') && Boolean(process.env[key]),
+  );
+}
+
 export async function GET() {
   const steps: Record<string, Step> = {};
 
@@ -46,20 +53,20 @@ export async function GET() {
     vercel: process.env.VERCEL ?? null,
     region: process.env.VERCEL_REGION ?? null,
     nodeEnv: process.env.NODE_ENV ?? null,
-    env: Object.fromEntries(
-      [
-        'FIREBASE_PROJECT_ID',
-        'NEXT_PUBLIC_FIREBASE_API_KEY',
-        'FIREBASE_SERVICE_ACCOUNT_JSON',
-        'FIREBASE_CLIENT_EMAIL',
-        'GEMINI_API_KEY',
-        'WORKER_URL',
-        'WORKER_TOKEN',
-        'SITE_URL',
-        'MARKING_PROVIDER',
-        'QUOTA_LIMIT',
-      ].map((key) => [key, process.env[key] ? 'set' : 'missing']),
-    ),
+    env: {
+      // named by what they do, never by which provider they belong to
+      firebaseProject: process.env.FIREBASE_PROJECT_ID ? 'set' : 'missing',
+      publicWebConfig: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ? 'set' : 'missing',
+      serviceAccount:
+        process.env.FIREBASE_SERVICE_ACCOUNT_JSON || process.env.FIREBASE_CLIENT_EMAIL
+          ? 'set'
+          : 'missing',
+      modelKey: hasModelKey() ? 'set' : 'missing',
+      workerUrl: process.env.WORKER_URL ? 'set' : 'missing',
+      workerToken: process.env.WORKER_TOKEN ? 'set' : 'missing',
+      siteUrl: process.env.SITE_URL ? 'set' : 'missing',
+      quotaLimit: process.env.QUOTA_LIMIT ?? 'default',
+    },
     memory: {
       rssMb: Math.round(memory.rss / 1048576),
       heapTotalMb: Math.round(memory.heapTotal / 1048576),
@@ -79,7 +86,7 @@ export async function GET() {
       steps.adminApp = fail(error);
     }
     try {
-      const auth = server.adminAuth();
+      const auth = await server.adminAuth();
       steps.adminAuth = { ok: true };
       try {
         await withTimeout(auth.verifyIdToken('aaa.bbb.ccc'), 15000);

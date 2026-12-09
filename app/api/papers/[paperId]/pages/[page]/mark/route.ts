@@ -45,6 +45,24 @@ const MAX_COMPOSITE_BYTES = 4 * 1024 * 1024;
  */
 export async function POST(
   request: Request,
+  context: { params: Promise<{ paperId: string; page: string }> },
+) {
+  try {
+    return await markOnePage(request, context);
+  } catch (error) {
+    // Every Firestore call in here goes through the same guard, so a deployment
+    // without a service account answers 503 — "not configured" — rather than a
+    // bare 500 that says nothing about what is wrong.
+    if (error instanceof AdminUnavailableError) {
+      return Response.json({ error: 'not_configured', refunded: true }, { status: 503 });
+    }
+    console.error('[mark] the request failed:', (error as Error).message);
+    return Response.json({ error: 'unavailable', refunded: true }, { status: 503 });
+  }
+}
+
+async function markOnePage(
+  request: Request,
   { params }: { params: Promise<{ paperId: string; page: string }> },
 ) {
   const { paperId, page } = await params;

@@ -34,11 +34,11 @@ export function db() {
 }
 
 export function userDoc(uid: string): DocumentReference {
-  return adminDb().collection('users').doc(uid);
+  return db().collection('users').doc(uid);
 }
 
 export function papersCol(uid: string): CollectionReference {
-  return adminDb().collection(`users/${uid}/papers`);
+  return db().collection(`users/${uid}/papers`);
 }
 
 export function paperDoc(uid: string, paperId: string): DocumentReference {
@@ -46,7 +46,7 @@ export function paperDoc(uid: string, paperId: string): DocumentReference {
 }
 
 export function pageCol(uid: string, paperId: string): CollectionReference {
-  return adminDb().collection(`users/${uid}/papers/${paperId}/pages`);
+  return db().collection(`users/${uid}/papers/${paperId}/pages`);
 }
 
 export function pageDoc(uid: string, paperId: string, page: number): DocumentReference {
@@ -54,7 +54,7 @@ export function pageDoc(uid: string, paperId: string, page: number): DocumentRef
 }
 
 export function opsCol(uid: string, paperId: string, page: number): CollectionReference {
-  return adminDb().collection(`users/${uid}/papers/${paperId}/pages/${page}/ops`);
+  return db().collection(`users/${uid}/papers/${paperId}/pages/${page}/ops`);
 }
 
 /** The page document itself carries the ink version. */
@@ -63,15 +63,15 @@ export function pageMetaRef(uid: string, paperId: string, page: number): Documen
 }
 
 export function marksCol(uid: string, paperId: string): CollectionReference {
-  return adminDb().collection(`users/${uid}/papers/${paperId}/marks`);
+  return db().collection(`users/${uid}/papers/${paperId}/marks`);
 }
 
 export function claimsCol(uid: string): CollectionReference {
-  return adminDb().collection(`users/${uid}/quotaClaims`);
+  return db().collection(`users/${uid}/quotaClaims`);
 }
 
 export function auditCol(uid: string): CollectionReference {
-  return adminDb().collection(`users/${uid}/audit`);
+  return db().collection(`users/${uid}/audit`);
 }
 
 export { FieldValue, Timestamp };
