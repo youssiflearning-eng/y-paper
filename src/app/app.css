@@ -1125,17 +1125,47 @@
 
 .waiting__line {
   width: 100%;
-  height: 3px;
+  height: 6px;
   border-radius: 3px;
   background: rgba(23, 12, 121, 0.14);
   overflow: hidden;
 }
 
 .waiting__line span {
+  position: relative;
   display: block;
   height: 100%;
+  border-radius: 3px;
   background: var(--indigo);
-  transition: width 120ms linear;
+  /* the width is set by the clock on the page, so it moves on its own */
+  transition: width 260ms cubic-bezier(0.22, 0.7, 0.2, 1);
+  overflow: hidden;
+}
+
+/* a slow sheen travelling along the filled part, so the bar reads as working */
+.waiting__line span b {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-100%);
+  animation: waiting-sheen 1.6s ease-in-out infinite;
+}
+
+@keyframes waiting-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting__line span {
+    transition: none;
+  }
+
+  .waiting__line span b {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 .waiting__dots {

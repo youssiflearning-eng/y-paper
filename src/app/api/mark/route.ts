@@ -302,6 +302,21 @@ export async function POST(request: Request) {
       return null;
     }
 
+    // a per-minute throttle usually clears in a second or two; waiting once is
+    // cheaper than spending the rest of the page on other services
+    if (reply.status === 429 && Date.now() + 2_000 < deadline) {
+      await new Promise((done) => setTimeout(done, 1_600));
+      try {
+        const again = await ask(target, prompt, mime, data, true);
+        if (again.status >= 200 && again.status < 300) {
+          const text = answerText(target, again.body);
+          if (text.trim()) return text;
+        }
+      } catch {
+        /* the walk below will say what happened */
+      }
+    }
+
     if (reply.status < 200 || reply.status >= 300) {
       attempts.push(`${tagOf(target)} ${reply.status} ${reasonOf(reply.status, reply.body)}`.trim());
       if (RATE_LIMIT.has(reply.status)) COOLED.set(targetId(target), Date.now() + COOLDOWN_MS);
@@ -366,6 +381,22 @@ export async function POST(request: Request) {
       // remember the model that answered, and ask it first next time
       FASTEST.set(`${won.target.kind}:${won.target.base}`, won.target.model);
       break;
+    }
+  }
+
+  // Nothing answered. Give the best names one more go before refusing: a throttle
+  // that was a minute old clears, and a wait is cheaper than a lost page.
+  if (!answered && Date.now() + 12_000 < deadline) {
+    await new Promise((done) => setTimeout(done, 1_500));
+    for (const target of order.slice(0, 4)) {
+      if (Date.now() > deadline) break;
+      const text = await attempt(target);
+      if (text) {
+        answered = text;
+        lastStatus = 200;
+        FASTEST.set(`${target.kind}:${target.base}`, target.model);
+        break;
+      }
     }
   }
 

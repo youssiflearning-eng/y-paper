@@ -106,6 +106,21 @@ function WorkspaceInner() {
     saveInk(paper.id, n, next);
   };
 
+  // the bar moves while the answer is being worked out. It is driven by the
+  // clock, not by hopes: it creeps towards 92% and only the real answer finishes
+  // it, so it never sits still and never lies about being done.
+  useEffect(() => {
+    if (mode !== "marking") return;
+    const started = Date.now();
+    const id = setInterval(() => {
+      const elapsed = Date.now() - started;
+      // fast at first, slower as it goes, always forward
+      const target = 0.92 * (1 - Math.exp(-elapsed / 9_000));
+      setProgress((was) => (target > was ? target : was));
+    }, 180);
+    return () => clearInterval(id);
+  }, [mode]);
+
   // read the paper's own mark scheme while the student is still writing, so the
   // moment they press Mark the scheme is already in hand and the page does not
   // wait on a PDF download first
@@ -243,7 +258,8 @@ function WorkspaceInner() {
     }
 
     setMode("marking");
-    setProgress(0.1);
+    setProgress(0.06);
+    const began = Date.now();
 
     const base = canvases[page] ?? null;
     const image = hasPdf ? pageToPng(base, strokes) : strokesToPng(strokes);
@@ -313,6 +329,10 @@ function WorkspaceInner() {
       };
 
       if (!response.ok || !payload.result) {
+        // let the progress be seen: a card that appears in 300ms and says "did
+        // not work" reads as a broken button, not as an answer that was tried
+        const shown = Date.now() - began;
+        if (shown < 900) await new Promise((done) => setTimeout(done, 900 - shown));
         setProgress(0);
         setFailure({
           title:
@@ -705,13 +725,28 @@ function WorkspaceInner() {
                     </span>
                   </p>
                   <p className="waiting__text">
-                    Opening this paper&rsquo;s mark scheme, then checking each answer against it. This takes about 10 to 20
-                    seconds.
+                    {progress < 0.34
+                      ? "Reading what you wrote on this page."
+                      : progress < 0.62
+                        ? "Opening this paper\u2019s own mark scheme."
+                        : progress < 0.86
+                          ? "Checking each answer against the scheme, line by line."
+                          : "Almost there \u2014 tidying your corrections."}
                   </p>
-                  <div className="waiting__line">
-                    <span style={{ width: `${Math.round(progress * 100)}%` }} />
+                  <div
+                    className="waiting__line"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(progress * 100)}
+                  >
+                    <span style={{ width: `${Math.round(progress * 100)}%` }}>
+                      <b aria-hidden />
+                    </span>
                   </div>
-                  <p className="waiting__held">Nothing charged until it comes back</p>
+                  <p className="waiting__held">
+                    {Math.round(progress * 100)}% \u00b7 nothing charged until it comes back
+                  </p>
                 </div>
               </Glass>
             )}
