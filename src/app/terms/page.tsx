@@ -92,7 +92,7 @@ export default function TermsPage() {
             Credits cannot be bought, transferred or refunded.
           </p>
           <p>
-            Marking is done by an AI model reading your page as an image — handwriting and typed answers alike — and
+            Marking is done by y-Paper&rsquo;s AI reading your page as an image — handwriting and typed answers alike — and
             comparing it with the mark scheme Cambridge published for that paper, which is read from the paper&rsquo;s own
             mark scheme file at the moment of marking. When a scheme cannot be read (a scan with no text layer, or a
             paper with no scheme linked) the app marks against examiner-style points and says so on your corrections. It is a study aid: it is not Cambridge, it is not an official result, and it cannot be used to

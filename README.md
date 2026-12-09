@@ -35,6 +35,23 @@ page and credits.
 - **Credits** — 5 a day, 1 per corrected page, spent only when a page comes back marked,
   with the ledger and the countdown to 00:00.
 
+## Keys for y-Paper's AI
+
+Marking runs on y-Paper's AI, and the app says only that — no provider or model name
+reaches the browser. Give it as many keys as you like, in `GEMINI_API_KEY` separated by
+commas, spaces or new lines, or one per line in `GEMINI_API_KEYS`:
+
+```
+GEMINI_API_KEYS=key-one
+key-two
+key-three
+```
+
+Each page starts on a different key (round-robin), a key that answers 429 is set aside for
+a minute, and a page that fails on one key is retried on the next before the student sees
+an error. One request never waits on more than six keys or 42 seconds. `MARKING_MODEL`
+changes the model without touching code.
+
 ## A note on the marking
 
 This repository had no backend when this build started (the previous deployment's

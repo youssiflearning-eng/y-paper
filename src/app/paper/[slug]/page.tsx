@@ -302,7 +302,7 @@ function WorkspaceInner() {
     } catch {
       setProgress(0);
       setFailure({
-        title: "The marking service could not be reached",
+        title: "y-Paper's AI could not be reached",
         text: "Nothing was charged. Your writing is saved, so you can press Mark again when the connection is back.",
         retryable: true,
       });
@@ -639,7 +639,7 @@ function WorkspaceInner() {
               <Glass tone="light" radius={14} bend={26} className="confirm__card">
                 <div className="waiting">
                   <p className="waiting__title">
-                    Reading your writing
+                    y-Paper&rsquo;s AI is reading your page
                     <span className="waiting__dots" aria-hidden>
                       <i />
                       <i />
