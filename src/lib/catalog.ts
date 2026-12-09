@@ -82,6 +82,6 @@ export function componentDescriptions(subject:Subject):string[] {
   const details=getTierDetails(subject.code);
   if(details?.family==="science")return ["Paper 1 – Multiple Choice (Core)","Paper 2 – Multiple Choice (Extended)","Paper 3 – Theory (Core)","Paper 4 – Theory (Extended)","Paper 5 – Practical Test","Paper 6 – Alternative to Practical"];
   if(details?.family==="international-math")return ["Paper 1 – Non-calculator (Core)","Paper 2 – Non-calculator (Extended)","Paper 3 – Calculator (Core)","Paper 4 – Calculator (Extended)","Paper 5 – Investigation (Core)","Paper 6 – Investigation and Modelling (Extended)"];
-  if(details?.family==="math")return ["Paper 1 – Non-calculator (Core)","Paper 2 – Non-calculator (Extended)","Paper 3 – Calculator (Core)","Paper 4 – Calculator (Extended)"];
+  if(details?.family==="math")return ["Paper 1 – Non-calculator, Core (Core route with Paper 3)","Paper 2 – Non-calculator, Extended (Extended route with Paper 4)","Paper 3 – Calculator, Core (Core route with Paper 1)","Paper 4 – Calculator, Extended (Extended route with Paper 2)"];
   return subject.components.split(";").map(value=>value.trim()).filter(Boolean);
 }
