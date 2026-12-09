@@ -1,0 +1,44 @@
+name: Refresh the PMT paper list
+
+# Reads Physics & Maths Tutor's own listing pages, checks every file answers,
+# and commits the result to src/lib/pmt.generated.json. Run it by hand when PMT
+# publishes a new session.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 1 * *" # first of the month, 04:00 UTC
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pmt-papers
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Read PMT
+        run: node scripts/fetch-pmt.mjs
+
+      - name: Commit what changed
+        run: |
+          git config user.name "y-Paper catalogue"
+          git config user.email "catalogue@y-paper.app"
+          if git diff --quiet -- src/lib/pmt.generated.json; then
+            echo "no change"
+            exit 0
+          fi
+          git add src/lib/pmt.generated.json
+          git commit -m "Refresh the PMT paper list"
+          git push
