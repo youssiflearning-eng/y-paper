@@ -4,7 +4,14 @@ import { getSession } from '@/lib/auth';
 import { TopBar } from '@/components/TopBar';
 import { PaperPicker } from '@/components/picker/PaperPicker';
 import { SignInButton } from '@/components/SignInButton';
-import { SUBJECTS, SESSIONS, YEARS, catalogueSize, componentsFor } from '@/lib/catalogue';
+import {
+  LEVELS,
+  SESSIONS,
+  YEARS,
+  catalogueSize,
+  perYear,
+  subjectsOfLevel,
+} from '@/lib/catalogue';
 import { ArrowRightIcon, LockIcon } from '@/components/ui/Icons';
 
 export const dynamic = 'force-dynamic';
@@ -77,8 +84,8 @@ export default async function PapersPage() {
             {signedIn ? 'Choose a paper' : 'Every paper, before you sign in.'}
           </h1>
           <p className="page__sub">
-            {total} papers: Biology, Chemistry and Physics, {from}–{to}, both series. You bring the
-            file; the page becomes yours to write on.
+            {total} papers: A Level and IGCSE, Biology, Chemistry and Physics, {from}–{to}, both
+            series. You bring the file; the page becomes yours to write on.
           </p>
         </div>
 
@@ -104,51 +111,54 @@ export default async function PapersPage() {
               <SignInButton next="/papers" />
             </div>
 
-            <div className="papers" style={{ marginTop: 34 }}>
-              {SUBJECTS.map((subject) => (
-                <article className="paper" key={subject.slug}>
-                  <div className="paper__top">
-                    <span className="paper__code">{subject.code}</span>
-                    <span className="paper__level">{subject.level}</span>
-                  </div>
-                  <h2 className="paper__name">{subject.name}</h2>
-                  <p className="paper__blurb">{subject.blurb}</p>
+            {LEVELS.map((level) => (
+              <div className="paperset" key={level.slug}>
+                <div className="paperset__head">
+                  <h2 className="paperset__name">{level.name}</h2>
+                  <span className="paperset__note">{level.note}</span>
+                </div>
+                <div className="papers papers--three">
+                  {subjectsOfLevel(level.slug).map((subject) => (
+                    <article className="paper" key={subject.slug}>
+                      <div className="paper__top">
+                        <span className="paper__code">{subject.code}</span>
+                        <span className="paper__level">{level.short}</span>
+                      </div>
+                      <h3 className="paper__name">{subject.name}</h3>
+                      <p className="paper__blurb">{subject.blurb}</p>
 
-                  <ul className="paper__list">
-                    {subject.components.map((component) => (
-                      <li key={component.slug}>
-                        <span>{component.short}</span>
-                        <span className="paper__list-meta">
-                          {component.marks} marks
-                          {component.sessions ? ` · ${shortSession(component.sessions[0])}` : ''}
+                      <ul className="paper__list">
+                        {subject.components.map((component) => (
+                          <li key={component.slug}>
+                            <span>{component.short}</span>
+                            <span className="paper__list-meta">
+                              {component.marks} marks
+                              {component.sessions ? ` · ${shortSession(component.sessions[0])}` : ''}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      <div className="paper__stats">
+                        <span className="paper__stat">
+                          <b>{perYear(subject.code)}</b>
+                          <span>papers a year</span>
                         </span>
-                      </li>
-                    ))}
-                  </ul>
+                        <span className="paper__stat">
+                          <b>{YEARS.length}</b>
+                          <span>years</span>
+                        </span>
+                      </div>
 
-                  <div className="paper__stats">
-                    <span className="paper__stat">
-                      <b>
-                        {SESSIONS.reduce(
-                          (count, s) => count + componentsFor(subject.code, s.slug).length,
-                          0,
-                        )}
-                      </b>
-                      <span>papers a year</span>
-                    </span>
-                    <span className="paper__stat">
-                      <b>{YEARS.length}</b>
-                      <span>years</span>
-                    </span>
-                  </div>
-
-                  <a className="paper__go" href="#start">
-                    Sign in to open one
-                    <ArrowRightIcon size={15} />
-                  </a>
-                </article>
-              ))}
-            </div>
+                      <a className="paper__go" href="#start">
+                        Sign in to open one
+                        <ArrowRightIcon size={15} />
+                      </a>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            ))}
           </>
         )}
       </main>

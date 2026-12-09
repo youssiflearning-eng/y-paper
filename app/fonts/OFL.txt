@@ -1,0 +1,14 @@
+The fonts in this directory are licensed under the SIL Open Font License,
+Version 1.1. The full text is at https://scripts.sil.org/OFL
+
+  Instrument Serif — Copyright 2022 The Instrument Serif Project Authors
+                     (https://github.com/Instrument/instrument-serif)
+  Inter            — Copyright 2016 The Inter Project Authors
+                     (https://github.com/rsms/inter)
+  Gochi Hand       — Copyright 2010 The Gochi Hand Project Authors
+                     (https://github.com/googlefonts/gochi-hand)
+
+The OFL permits embedding these fonts in documents. The generated practice
+paper that this product produces embeds a subset of Inter (lib/pdf/font.ts),
+which is permitted by the licence: the font's own copyright notice travels in
+the embedded program's name table.

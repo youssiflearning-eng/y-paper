@@ -29,6 +29,7 @@ import {
   loadMarks,
   loadPaper,
   savePaper,
+  uploadPaperFile,
   type PaperMeta,
 } from '@/lib/firebase/store';
 import {
@@ -43,6 +44,8 @@ import {
   renderPage,
 } from './pdf';
 import type { InkOp, Stroke } from './pdf';
+import { buildDraftPdf, draftPaperFor } from '@/lib/pdf/draft';
+import { componentOf, sessionName, subjectOf } from '@/lib/catalogue';
 
 export interface WorkspaceProps {
   uid: string;
@@ -99,8 +102,60 @@ export function Workspace({
     let objectUrl: string | null = null;
 
     void (async () => {
-      const meta = await loadPaper(uid, paperId);
+      let meta = await loadPaper(uid, paperId);
       if (cancelled) return;
+
+      /*
+       * A paper that has never been opened opens on the paper the catalogue
+       * generates.
+       *
+       * This is the fix for "when I press any paper it doesn't open": an empty
+       * paper used to show an upload form, so pressing a paper led to a form
+       * rather than to a paper. Now the press produces a real, six-page
+       * practice paper — a cover with the marks and the time from the
+       * catalogue, four sections of ruled answer space with a mark box per
+       * question, and a page for working — and the reader below opens it. The
+       * student writes on it straight away; he can replace it with his own file
+       * at any time, and the form is still there for that.
+       */
+      if (!meta) {
+        try {
+          const subject = subjectOf(code);
+          const definition = componentOf(code, component);
+          const blob = await buildDraftPdf(
+            draftPaperFor({
+              level: subject?.level ?? 'Cambridge',
+              subject: subject?.name ?? 'Physics',
+              code,
+              year,
+              session: sessionName(session),
+              componentTitle: definition?.title ?? component,
+              marks: definition?.marks ?? 60,
+              minutes: definition?.minutes ?? 75,
+            }),
+          );
+          const sourcePath = await uploadPaperFile(uid, paperId, blob, 'source');
+          meta = {
+            code,
+            year,
+            session,
+            component,
+            title,
+            sourcePath,
+            markSchemeText: null,
+            markSchemeVersion: 0,
+            pageCount: null,
+          };
+          await savePaper(uid, paperId, meta);
+          if (cancelled) return;
+        } catch (cause) {
+          // the paper could not be put in place: the form, rather than a lie
+          console.error('[paper] the paper could not be generated:', cause);
+          if (!cancelled) setPaper(null);
+          return;
+        }
+      }
+
       setPaper(meta);
       if (!meta?.sourcePath) return;
 

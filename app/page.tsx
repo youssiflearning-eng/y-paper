@@ -8,6 +8,7 @@ import { Papers } from '@/components/landing/Papers';
 import { Steps } from '@/components/landing/Steps';
 import { CorrectionShowcase } from '@/components/landing/CorrectionShowcase';
 import { LockIcon, EyeOffIcon } from '@/components/ui/Icons';
+import { Reveal } from '@/components/Reveal';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +25,7 @@ export default async function LandingPage() {
   return (
     <main className="landing" id="main">
       <div className="progress" aria-hidden="true" />
+      <Reveal />
       <div className="landing__sky" aria-hidden="true" />
 
       <header className="lp-bar">
@@ -41,12 +43,10 @@ export default async function LandingPage() {
       </header>
 
       <section className="hero" id="top">
-        <div className="hero__copy">
-          <p className="hero__eyebrow">Cambridge · A Level</p>
+        <div className="hero__copy" data-reveal="stagger">
+          <p className="hero__eyebrow">Cambridge · A Level and IGCSE</p>
           <h1 className="hero__title">
-            Write it on
-            <br />
-            the page.
+            Write it on the page.
             <br />
             Get it <em>marked</em>.
           </h1>
@@ -66,7 +66,7 @@ export default async function LandingPage() {
           </div>
         </div>
 
-        <div className="hero__stage drift">
+        <div className="hero__stage drift" data-reveal="scale" data-reveal-delay="180">
           <IpadDemo />
         </div>
       </section>
@@ -78,7 +78,7 @@ export default async function LandingPage() {
       <CorrectionShowcase />
 
       <section className="section section--tight">
-        <div className="show__points" style={{ maxWidth: '52ch' }}>
+        <div className="show__points" style={{ maxWidth: '52ch' }} data-reveal="stagger">
           <div className="show__point">
             <span className="show__mark">
               <LockIcon size={16} />

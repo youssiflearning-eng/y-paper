@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { MarkOverlay } from '@/components/mark/Overlay';
 import type { MarkingSpec } from '@/lib/marking/schema';
@@ -203,11 +203,22 @@ export function IpadDemo() {
     return () => window.clearTimeout(id);
   }, [reduced]);
 
-  const replay = useCallback(() => {
-    setRun((r) => r + 1);
-    setClock(0);
-    setStarted(true);
-  }, []);
+  /**
+   * The demonstration runs itself, and runs again.
+   *
+   * There is no button on the tablet: a control inside a picture of a product
+   * is a lie about what the picture is, and a student should not have to press
+   * "Replay" to see the thing the page is about. The clock loops instead, so
+   * the page is always in the middle of showing itself.
+   */
+  useEffect(() => {
+    if (reduced || clock < END_MS) return;
+    const id = window.setTimeout(() => {
+      setRun((r) => r + 1);
+      setClock(0);
+    }, 2600);
+    return () => window.clearTimeout(id);
+  }, [clock, reduced]);
 
   const phase = useMemo(() => {
     if (reduced && !started) return 'end';
@@ -222,8 +233,6 @@ export function IpadDemo() {
     if (phase === 'marking') return 'Marking this page…';
     return 'Marked — 3 of 5.';
   }, [phase, reduced, started]);
-
-  const showReplay = reduced ? !started : clock >= END_MS;
 
   return (
     <div
@@ -266,11 +275,7 @@ export function IpadDemo() {
             <span className="ipad__status" role="status">
               {status}
             </span>
-            {showReplay ? (
-              <button type="button" className="ipad__replay" onClick={replay}>
-                {reduced ? 'Play' : 'Replay'}
-              </button>
-            ) : null}
+
           </div>
         </div>
       </div>

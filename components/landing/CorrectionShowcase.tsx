@@ -19,7 +19,7 @@ export function CorrectionShowcase() {
   return (
     <section className="section" id="the-correction">
       <div className="show">
-        <div>
+        <div data-reveal="stagger">
           <p className="section__eyebrow">What comes back</p>
           <h2 className="section__title">
             The marks, and the reason for <em>every mark lost</em>.
@@ -69,7 +69,7 @@ export function CorrectionShowcase() {
           </ul>
         </div>
 
-        <div className="specimen reveal" aria-label="An example correction">
+        <div className="specimen" data-reveal="scale" aria-label="An example correction">
           <span className="specimen__tag">An example</span>
           <div className="cp" style={{ border: 0 }}>
             <div className="cp__head">

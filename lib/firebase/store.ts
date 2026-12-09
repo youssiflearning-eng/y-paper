@@ -190,7 +190,7 @@ export async function appendInk(
 export async function uploadPaperFile(
   uid: string,
   paperId: string,
-  file: File,
+  file: Blob,
   kind: 'source' | 'mark-scheme',
 ): Promise<string> {
   const path =

@@ -3,14 +3,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
+  LEVELS,
   SESSIONS,
   SUBJECTS,
   YEARS,
   componentsFor,
   sessionName,
   subjectBySlug,
+  subjectsOfLevel,
+  type LevelSlug,
   type SessionSlug,
-  type SubjectSlug,
 } from '@/lib/catalogue';
 import { listPapers } from '@/lib/firebase/store';
 import { ArrowRightIcon, CheckIcon } from '@/components/ui/Icons';
@@ -18,11 +20,10 @@ import { ArrowRightIcon, CheckIcon } from '@/components/ui/Icons';
 /**
  * The picker.
  *
- * Subject, year, session, paper — four choices, each one narrowing the next.
- * Every step stays visible after it is answered, so changing the year never
- * means starting again, and the paper list is a real list with the marks and
- * the minutes on it, because that is what a student is actually choosing
- * between.
+ * Qualification, then subject, then year, then session, then paper. Each step
+ * stays visible after it is answered, so changing the year never means
+ * starting again, and the paper list is a real list with the marks and the
+ * minutes on it, because that is what a student is actually choosing between.
  *
  * A paper already opened says so, which is how a student finds his way back
  * into work in progress.
@@ -31,14 +32,12 @@ export function PaperPicker({ uid }: { uid: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const initial = params.get('subject');
-  const [subject, setSubject] = useState<SubjectSlug | null>(
-    initial === 'physics' || initial === 'chemistry' || initial === 'biology' ? initial : null,
-  );
-  // The year and the session are only chosen once a subject is: a default that
-  // is already "selected" before the student has answered is a lie about what
-  // has been decided.
-  const [year, setYear] = useState<number | null>(null);
-  const [session, setSession] = useState<SessionSlug | null>(null);
+  const seed = initial ? subjectBySlug(initial) : undefined;
+
+  const [level, setLevel] = useState<LevelSlug | null>(seed?.levelSlug ?? null);
+  const [subject, setSubject] = useState<string | null>(seed?.slug ?? null);
+  const [year, setYear] = useState<number | null>(seed ? YEARS[0] : null);
+  const [session, setSession] = useState<SessionSlug | null>(seed ? SESSIONS[0].slug : null);
   const [mine, setMine] = useState<Set<string>>(new Set());
   const [loaded, setLoaded] = useState(false);
 
@@ -70,49 +69,102 @@ export function PaperPicker({ uid }: { uid: string }) {
     () => (chosen && session ? componentsFor(chosen.code, session) : []),
     [chosen, session],
   );
+  const inLevel = level ? subjectsOfLevel(level) : [];
 
   const open = (component: string) => {
     if (!chosen || !year || !session) return;
     router.push(`/p/${chosen.code}/${year}/${session}/${component}`);
   };
 
+  /** Answer the qualification: it chooses the subject list, nothing else. */
+  const chooseLevel = (slug: LevelSlug) => {
+    setLevel(slug);
+    if (chosen && chosen.levelSlug !== slug) {
+      setSubject(null);
+      setYear(null);
+      setSession(null);
+    }
+  };
+
+  /** Answer the subject: the newest year and the first series are a start. */
+  const chooseSubject = (slug: string) => {
+    setSubject(slug);
+    setYear(YEARS[0]);
+    setSession(SESSIONS[0].slug);
+  };
+
   return (
     <div className="picker">
-      <section className="pstep" data-active={!subject} data-done={Boolean(subject)}>
+      <section className="pstep" data-active={!level} data-done={Boolean(level)}>
         <span className="pstep__n" aria-hidden="true">
-          {subject ? <CheckIcon size={15} /> : '1'}
+          {level ? <CheckIcon size={15} /> : '1'}
         </span>
         <div className="pstep__body">
           <div className="pstep__title">
-            <span>Subject</span>
-            {subject ? <span className="pstep__hint">{chosen?.name} · {chosen?.code}</span> : null}
+            <span>Qualification</span>
           </div>
           <div className="pstep__choices">
-            {SUBJECTS.map((item) => (
+            {LEVELS.map((item) => (
               <button
                 key={item.slug}
                 type="button"
                 className="chip chip--subject"
-                aria-pressed={subject === item.slug}
-                onClick={() => {
-                  setSubject(item.slug);
-                  // the newest year and the first series are a reasonable start
-                  // the moment a subject exists — not before
-                  setYear(YEARS[0]);
-                  setSession(SESSIONS[0].slug);
-                }}
+                aria-pressed={level === item.slug}
+                onClick={() => chooseLevel(item.slug)}
               >
                 {item.name}
-                <span className="chip__code">{item.code}</span>
+                <span className="chip__code">{item.note}</span>
               </button>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="pstep" data-active={Boolean(subject) && !year} data-done={Boolean(year)}>
+      <section className="pstep" data-active={Boolean(level) && !subject} data-done={Boolean(subject)}>
         <span className="pstep__n" aria-hidden="true">
-          {year ? <CheckIcon size={15} /> : '2'}
+          {subject ? <CheckIcon size={15} /> : '2'}
+        </span>
+        <div className="pstep__body">
+          <div className="pstep__title">
+            <span>Subject</span>
+            {chosen ? (
+              <span className="pstep__hint">
+                {chosen.name} · {chosen.code}
+              </span>
+            ) : level ? null : (
+              <span className="pstep__hint">pick a qualification first</span>
+            )}
+          </div>
+          <div className="pstep__choices">
+            {inLevel.map((item) => (
+              <button
+                key={item.slug}
+                type="button"
+                className="chip chip--subject"
+                aria-pressed={subject === item.slug}
+                disabled={!level}
+                onClick={() => chooseSubject(item.slug)}
+              >
+                {item.name}
+                <span className="chip__code">{item.code}</span>
+              </button>
+            ))}
+            {!level ? (
+              <span className="picker__empty" style={{ padding: '10px 14px', border: 0 }}>
+                {SUBJECTS.length} subjects are waiting above.
+              </span>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      <section
+        className="pstep"
+        data-active={Boolean(subject) && !year}
+        data-done={Boolean(year)}
+      >
+        <span className="pstep__n" aria-hidden="true">
+          {year ? <CheckIcon size={15} /> : '3'}
         </span>
         <div className="pstep__body">
           <div className="pstep__title">
@@ -143,7 +195,7 @@ export function PaperPicker({ uid }: { uid: string }) {
         data-done={Boolean(session)}
       >
         <span className="pstep__n" aria-hidden="true">
-          {session ? <CheckIcon size={15} /> : '3'}
+          {session ? <CheckIcon size={15} /> : '4'}
         </span>
         <div className="pstep__body">
           <div className="pstep__title">
@@ -170,12 +222,12 @@ export function PaperPicker({ uid }: { uid: string }) {
 
       <section className="pstep" data-active={Boolean(session)} data-done={false}>
         <span className="pstep__n" aria-hidden="true">
-          4
+          5
         </span>
         <div className="pstep__body">
           <div className="pstep__title">
             <span>Paper</span>
-            {subject && session ? (
+            {chosen && session ? (
               <span className="pstep__hint">
                 {components.length} {components.length === 1 ? 'paper' : 'papers'} in{' '}
                 {sessionName(session)}

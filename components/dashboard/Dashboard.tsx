@@ -6,15 +6,17 @@ import type { PaperMeta } from '@/lib/firebase/store';
 import { authHeaders } from '@/lib/firebase/client';
 import type { QuotaState } from '@/lib/quota';
 import {
+  LEVELS,
   SESSIONS,
   SUBJECTS,
   YEARS,
   catalogueSize,
   componentsFor,
   paperPath,
+  perYear,
   sessionName,
   subjectOf,
-  type SubjectSlug,
+  subjectsOfLevel,
 } from '@/lib/catalogue';
 import {
   ArrowRightIcon,
@@ -128,6 +130,7 @@ export function Dashboard({ name, papers }: Props) {
           if (opened.has(id)) continue;
           return {
             subject: subject.name,
+            level: subject.level,
             code: subject.code,
             year,
             session: session.slug,
@@ -305,7 +308,7 @@ export function Dashboard({ name, papers }: Props) {
                   </span>
                 </p>
                 <p className="row__meta" style={{ marginTop: 8 }}>
-                  {suggestion.year} · {suggestion.sessionName}
+                  {suggestion.level} · {suggestion.year} · {suggestion.sessionName}
                 </p>
                 <Link
                   className="btn btn--primary btn--block"
@@ -353,42 +356,50 @@ export function Dashboard({ name, papers }: Props) {
         </div>
       </div>
 
-      <section className="section section--tight" style={{ paddingLeft: 0, paddingRight: 0 }}>
-        <p className="section__eyebrow">The catalogue</p>
-        <h2 className="section__title" style={{ fontSize: 'clamp(24px,2.6vw,34px)' }}>
-          Three subjects. Eleven years. Both series.
-        </h2>
-        <div className="papers" style={{ marginTop: 26 }}>
-          {SUBJECTS.map((subject) => (
-            <article className="paper" key={subject.slug}>
-              <div className="paper__top">
-                <span className="paper__code">{subject.code}</span>
-                <span className="paper__level">{subject.level}</span>
-              </div>
-              <h3 className="paper__name">{subject.name}</h3>
-              <div className="paper__stats">
-                <span className="paper__stat">
-                  <b>
-                    {SESSIONS.reduce(
-                      (total, session) => total + componentsFor(subject.code, session.slug).length,
-                      0,
-                    )}
-                  </b>
-                  <span>papers a year</span>
-                </span>
-              </div>
-              <Link
-                className="paper__go"
-                href={`/papers?subject=${subject.slug as SubjectSlug}`}
-              >
-                Browse {subject.name.toLowerCase()}
-                <ArrowRightIcon size={15} />
-              </Link>
-            </article>
-          ))}
+      {/* the whole catalogue, qualification by qualification — not a row of
+          cramped cards, a real index of what is inside the product */}
+      <section className="dash__cat">
+        <div className="dash__cat-head">
+          <p className="section__eyebrow">The catalogue</p>
+          <h2 className="dash__cat-title">
+            Six subjects. Eleven years. <em>Both series.</em>
+          </h2>
+          <p className="page__sub">
+            {catalogueSize()} papers in all, and every one of them opens the same way: you bring
+            the file, and the page becomes yours to write on.
+          </p>
         </div>
-      </section>
 
+        {LEVELS.map((level) => (
+          <div className="dash__level" key={level.slug}>
+            <div className="dash__level-head">
+              <h3>{level.name}</h3>
+              <span>{level.note}</span>
+            </div>
+            <div className="dash__level-grid">
+              {subjectsOfLevel(level.slug).map((subject) => (
+                <Link className="catcard" href={`/papers?subject=${subject.slug}`} key={subject.slug}>
+                  <span className="catcard__code">{subject.code}</span>
+                  <span className="catcard__name">{subject.name}</span>
+                  <span className="catcard__blurb">{subject.blurb}</span>
+                  <span className="catcard__stats">
+                    <span>
+                      <b>{perYear(subject.code)}</b> papers a year
+                    </span>
+                    <span>
+                      <b>{subject.components.length}</b> components
+                    </span>
+                  </span>
+                  <span className="catcard__go">
+                    Browse
+                    <ArrowRightIcon size={14} />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
     </div>
   );
 }

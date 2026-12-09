@@ -10,16 +10,18 @@ import { PenIcon, BoltIcon, TargetIcon } from '@/components/ui/Icons';
 export function Steps() {
   return (
     <section className="section" id="how-it-works">
-      <p className="section__eyebrow">How it works</p>
-      <h2 className="section__title">
+      <p className="section__eyebrow" data-reveal="fade">
+        How it works
+      </p>
+      <h2 className="section__title" data-reveal>
         Three steps, and the page comes back <em>marked</em>.
       </h2>
-      <p className="section__lead">
+      <p className="section__lead" data-reveal data-reveal-delay="90">
         A paper you already have, a pen you already own, and one page at a time. Nothing leaves
         your device except the page you press the button on.
       </p>
 
-      <div className="lp-steps">
+      <div className="lp-steps" data-reveal="stagger" data-reveal-delay="120">
         <article className="lp-step">
           <span className="lp-step__n">01</span>
           <h3 className="lp-step__title">Choose a paper</h3>

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Wordmark } from '@/components/Wordmark';
 import { signOutOfFirebase } from '@/lib/firebase/client';
 import { GridIcon, SettingsIcon, SignOutIcon, ChevronDownIcon } from '@/components/ui/Icons';
+import { CreditsChip } from '@/components/CreditsChip';
 
 interface Props {
   user: { name: string | null; email: string | null; picture?: string | null };
@@ -80,6 +81,7 @@ export function TopBar({ user, code, active }: Props) {
       </nav>
 
       <div className="bar__right" ref={holder}>
+        <CreditsChip />
         <button
           type="button"
           className="avatar"
