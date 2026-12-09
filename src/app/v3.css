@@ -131,3 +131,29 @@ html[data-motion="2"] .v3-workspace .app-nav-item{transition:none}
 @media(max-width:1023px){.app-topnav{padding-inline:20px;gap:12px}.app-topnav-item{padding:0 8px}}
 @media(max-width:767px){.app-topnav{height:56px;padding-inline:16px}.app-topnav-items{display:none}.app-topnav-right{margin-left:auto}.app-topnav-mark{width:84px}}
 .study-main:focus{outline:none}
+
+/* Step 2: subject switcher, mobile title, More sheet */
+.app-switcher{position:relative}
+.app-switcher-btn{min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font-size:.8125rem;font-weight:600;cursor:pointer;white-space:nowrap}
+.app-switcher-btn:hover{background:var(--brand-tint)}
+.app-switcher-btn:focus-visible,.app-switcher-menu button:focus-visible,.app-more-sheet button:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.app-switcher-code{display:none}
+.app-switcher-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:40;display:grid;gap:2px;width:min(300px,calc(100vw - 32px));max-height:70vh;overflow:auto;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--e3)}
+.app-switcher-menu button{min-height:44px;padding:0 12px;text-align:left;border-radius:8px;background:transparent;border:0;color:var(--ink-2);font-size:.9rem;font-weight:500;cursor:pointer}
+.app-switcher-menu button:hover{background:var(--brand-tint)}
+.app-switcher-menu button[aria-pressed="true"]{color:var(--brand);font-weight:600}
+.app-topnav-title{display:none}
+.app-more-sheet{position:fixed;left:8px;right:8px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:45;display:grid;gap:2px;padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--e3)}
+.app-more-sheet button{min-height:48px;padding:0 12px;text-align:left;border-radius:8px;background:transparent;border:0;color:var(--ink);font-size:.95rem;font-weight:500;cursor:pointer}
+.app-more-sheet button[aria-current="page"]{color:var(--brand);font-weight:600}
+@media(max-width:767px){
+  .app-topnav-title{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.95rem;font-weight:600;color:var(--ink)}
+  .app-topnav-right{gap:8px}
+  .app-topnav .app-search-label,.app-topnav .v3-search-trigger kbd,.app-topnav .app-auth-desktop{display:none}
+  .app-switcher-full{display:none}
+  .app-switcher-code{display:inline}
+  .app-switcher-btn{padding:0 10px}
+  .app-topnav-mark{width:72px}
+}
+@media(min-width:768px) and (max-width:1023px){.app-topnav .app-wide-only{display:none}}
+@media(min-width:1024px){.app-topnav .app-narrow-only{display:none}}

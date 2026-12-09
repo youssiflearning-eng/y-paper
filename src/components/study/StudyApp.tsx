@@ -167,8 +167,37 @@ export function StudyApp() {
   const [noteTopic, setNoteTopic] = useState(topicsBySubject[subjects[0].id]?.[0]?.name ?? "");
   const [noteText, setNoteText] = useState("");
   const [deletingNote, setDeletingNote] = useState<string | null>(null);
+  const [subjectFilter, setSubjectFilter] = useState<string>("all");
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [compactNav, setCompactNav] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 767px)");
+    const update = () => setCompactNav(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   useSearchFocus(searchTarget?.itemId, !!searchTarget && searchTarget.view===view && (view==="notebook" || view==="planner"), view==="notebook" ? notes : studyPlan);
-  function navigate(next:View){setSearchTarget(null);setView(next);}
+  useEffect(() => {
+    if (!preferences || editingSetup) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (switcherOpen) setSwitcherOpen(false);
+        else if (moreOpen) setMoreOpen(false);
+        return;
+      }
+      if (event.key.toLowerCase() !== "s" || event.ctrlKey || event.metaKey || event.altKey || searchOpen) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      event.preventDefault();
+      setMoreOpen(false);
+      setSwitcherOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [preferences, editingSetup, searchOpen, switcherOpen, moreOpen]);
+  function navigate(next:View){setSearchTarget(null);setMoreOpen(false);setView(next);}
   function navigateSearch(target:SearchTarget){
     setSearchTarget(target);
     if(target.view==="setup"){setEditingSetup(true);return;}
@@ -177,6 +206,9 @@ export function StudyApp() {
 
   const activeSubjects = subjects.filter((item) => preferences?.subjects.includes(item.id));
   const activeAttempts = attempts.filter((attempt) => activeSubjects.some((item) => item.name === attempt.subject || item.id === attempt.subject));
+  const scopedSubjects = subjectFilter === "all" ? activeSubjects : activeSubjects.filter((item) => item.id === subjectFilter);
+  const scopedAttempts = subjectFilter === "all" ? activeAttempts : activeAttempts.filter((attempt) => scopedSubjects.some((item) => item.name === attempt.subject || item.id === attempt.subject));
+  const visibleNotes = notes.filter((note) => subjectFilter === "all" || note.subject === subjectFilter);
   const topicSubject = activeSubjects.find((item) => item.id === topicFilter) ?? activeSubjects[0] ?? subjects[0];
   const matchingTopics = topicsBySubject[topicSubject.id] ?? [];
   const visibleTopics = matchingTopics.filter((topic) => `${topic.name} ${topicSubject.code} ${topicSubject.name}`.toLowerCase().includes(topicSearch.trim().toLowerCase()));
@@ -515,7 +547,7 @@ export function StudyApp() {
     <div className="v3-workspace study-shell min-h-dvh bg-blush">
 
       <div className="min-w-0 flex-1">
-        <AppNav view={view} navigate={navigate} onSearch={() => setSearchOpen(true)} signedIn={Boolean(user)} onSignIn={() => setShowSignIn(true)} onSignOut={() => void signOutUser()} onEditSubjects={() => setEditingSetup(true)} />
+        <AppNav view={view} navigate={navigate} onSearch={() => setSearchOpen(true)} signedIn={Boolean(user)} onSignIn={() => setShowSignIn(true)} onSignOut={() => void signOutUser()} onEditSubjects={() => setEditingSetup(true)} subjects={activeSubjects} subjectFilter={subjectFilter} onSubjectFilter={setSubjectFilter} switcherOpen={switcherOpen} setSwitcherOpen={setSwitcherOpen} moreOpen={moreOpen} setMoreOpen={setMoreOpen} />
 
         {!online ? <div className="v3-offline-banner" role="status">You’re offline. Your work on this device remains available; external materials need a connection.</div> : null}
         <main id="app-main" tabIndex={-1} className="study-main mx-auto max-w-[1180px] px-4 py-6 sm:px-7 sm:py-8 lg:px-10">
@@ -525,7 +557,7 @@ export function StudyApp() {
 
           {view === "dashboard" ? <Dashboard subjects={activeSubjects} preferences={preferences} plan={studyPlan} attempts={activeAttempts} records={store.records} dueCards={store.records.filter(r=>r.kind==="card" && activeSubjects.some(subject=>subject.id===String(r.data.subject)) && new Date(String((r.data.scheduler as {due?:string}|undefined)?.due??0)).getTime()<=Date.now())} onNavigate={navigate} onEditSubjects={()=>setEditingSetup(true)} onToggleTask={(item)=>void togglePlanItem(item)} onStart={beginTimer} /> : null}
           {view === "tools" ? <ToolsHub subjects={activeSubjects} owner={user?.uid ?? "guest"} store={store} onNavigate={navigate} searchTarget={searchTarget?.view==="tools" ? searchTarget : null}/> : null}
-          {view === "progress" ? <Progress subjects={activeSubjects} attempts={activeAttempts} records={store.records}/> : null}
+          {view === "progress" ? <Progress subjects={scopedSubjects} attempts={scopedAttempts} records={store.records}/> : null}
           {view === "timer" ? <StudyTimer subjects={activeSubjects} request={timerRequest} scope={user?.uid ?? "guest"} store={store} onBack={()=>navigate("dashboard")} /> : null}
 
           {view === "planner" ? <section className="planner-page" aria-labelledby="planner-title">
@@ -552,7 +584,7 @@ export function StudyApp() {
             </div>
           </section> : null}
 
-          {view === "papers" ? <PaperLibrary subjects={activeSubjects} owner={user?.uid ?? "guest"} store={store} examYear={preferences.examYear} onTimedPaper={beginTimedPaper} searchTarget={searchTarget?.view==="papers" ? searchTarget : null} /> : null}
+          {view === "papers" ? <PaperLibrary subjects={scopedSubjects} owner={user?.uid ?? "guest"} store={store} examYear={preferences.examYear} onTimedPaper={beginTimedPaper} searchTarget={searchTarget?.view==="papers" ? searchTarget : null} /> : null}
 
           {view === "topics" ? <section>
             <div className="max-w-3xl"><p className="eyebrow">{copy.topicEyebrow}</p><h1 className="mt-3 text-3xl font-semibold tracking-[-.05em] sm:text-4xl">{copy.topicTitle}</h1><p className="mt-3 text-sm leading-6 text-burgundy/70">{copy.topicIntro}</p></div>
@@ -582,19 +614,25 @@ export function StudyApp() {
             <div className="max-w-3xl"><p className="eyebrow">{copy.notebookEyebrow}</p><h1 className="mt-3 text-3xl font-semibold tracking-[-.05em] sm:text-4xl">{copy.notebookTitle}</h1><p className="mt-3 text-sm leading-6 text-burgundy/70">{copy.notebookIntro}</p></div>
             <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,.85fr)]">
               <form className="rounded-2xl border border-blush-border bg-white p-5 sm:p-6" onSubmit={(event) => void submitNote(event)}><h2 className="text-lg font-semibold">{copy.addReminder}</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><label className="block text-sm font-medium">{copy.noteSubject}<select className="field mt-1" value={noteSubject} onChange={(event) => setNoteSubject(event.target.value)}>{activeSubjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="block text-sm font-medium">{copy.noteTopic}{topicsBySubject[noteSubject]?.length ? <select className="field mt-1" value={noteTopic} onChange={(event) => setNoteTopic(event.target.value)}>{(topicsBySubject[noteSubject] ?? []).map((topic) => <option key={topic.name} value={topic.name}>{topic.name}</option>)}</select> : <input required className="field mt-1" value={noteTopic} onChange={(event) => setNoteTopic(event.target.value)} placeholder={copy.noteTopicPlaceholder} />}</label></div><label className="mt-4 block text-sm font-medium">{copy.notePlaceholder}<textarea required maxLength={2000} className="field mt-1 min-h-36 resize-y font-normal" value={noteText} onChange={(event) => setNoteText(event.target.value)} /></label><div className="mt-2 flex items-center justify-between gap-3 text-xs text-burgundy/60"><span>{copy.noteLimit}</span><span>{noteText.length}/2000</span></div><button type="submit" disabled={!noteText.trim() || isBusy} className="btn btn-primary mt-5">{copy.addNote}</button></form>
-              <section className="rounded-2xl border border-blush-border bg-white p-5 sm:p-6" aria-labelledby="notes-heading"><div className="flex items-center justify-between gap-3"><h2 id="notes-heading" className="text-lg font-semibold">{copy.savedNotes}</h2><span className="rounded-lg bg-blush px-2.5 py-1 text-xs font-semibold">{notes.length}</span></div>{pendingRemoval?.kind==="note" ? <div className="v3-undo" role="status">{pendingRemoval.label} removed. <button type="button" onClick={undoRemoval}>Undo</button></div> : null}{notes.filter(note=>pendingRemoval?.kind!=="note"||note.id!==pendingRemoval.id).length ? <ul className="mt-4 space-y-3">{notes.filter(note=>pendingRemoval?.kind!=="note"||note.id!==pendingRemoval.id).map((note) => <li key={note.id} data-search-id={`note:${note.id}`} tabIndex={-1} className="rounded-xl border border-blush-border p-4"><div className="flex items-start justify-between gap-3"><p className="text-xs font-medium text-burgundy/60">{subjects.find((item) => item.id === note.subject)?.name ?? note.subject} · {note.topic}</p><button type="button" disabled={deletingNote === note.id} onClick={async () => { setDeletingNote(note.id); await removeNote(note.id); setDeletingNote(null); }} className="text-xs font-medium text-burgundy/70 underline underline-offset-4">{copy.deleteNote}</button></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6">{note.text}</p><p className="mt-3 text-xs text-burgundy/50">{note.createdAt?.toDate().toLocaleDateString() ?? copy.dateLabel}</p></li>)}</ul> : <div className="mt-4 rounded-xl bg-blush p-5 text-sm leading-6 text-burgundy/70">{copy.emptyNotes}</div>}</section>
+              <section className="rounded-2xl border border-blush-border bg-white p-5 sm:p-6" aria-labelledby="notes-heading"><div className="flex items-center justify-between gap-3"><h2 id="notes-heading" className="text-lg font-semibold">{copy.savedNotes}</h2><span className="rounded-lg bg-blush px-2.5 py-1 text-xs font-semibold">{notes.length}</span></div>{pendingRemoval?.kind==="note" ? <div className="v3-undo" role="status">{pendingRemoval.label} removed. <button type="button" onClick={undoRemoval}>Undo</button></div> : null}{visibleNotes.filter(note=>pendingRemoval?.kind!=="note"||note.id!==pendingRemoval.id).length ? <ul className="mt-4 space-y-3">{visibleNotes.filter(note=>pendingRemoval?.kind!=="note"||note.id!==pendingRemoval.id).map((note) => <li key={note.id} data-search-id={`note:${note.id}`} tabIndex={-1} className="rounded-xl border border-blush-border p-4"><div className="flex items-start justify-between gap-3"><p className="text-xs font-medium text-burgundy/60">{subjects.find((item) => item.id === note.subject)?.name ?? note.subject} · {note.topic}</p><button type="button" disabled={deletingNote === note.id} onClick={async () => { setDeletingNote(note.id); await removeNote(note.id); setDeletingNote(null); }} className="text-xs font-medium text-burgundy/70 underline underline-offset-4">{copy.deleteNote}</button></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6">{note.text}</p><p className="mt-3 text-xs text-burgundy/50">{note.createdAt?.toDate().toLocaleDateString() ?? copy.dateLabel}</p></li>)}</ul> : <div className="mt-4 rounded-xl bg-blush p-5 text-sm leading-6 text-burgundy/70">{copy.emptyNotes}</div>}</section>
             </div>
           </section> : null}
         </main>
       </div>
 
-      <nav aria-label={copy.navLabel} className="study-mobile-nav fixed inset-x-0 bottom-0 z-40 lg:hidden"><LiquidGlass className="v3-mobile-glass" radius={16} bezel={10} tint="rgba(254,240,240,.92)" interactive={false}><span className="v3-mobile-grid">{([{id:"dashboard",label:"Home"},{id:"papers",label:"Papers"},{id:"practice",label:"Practice"},{id:"progress",label:"Progress"},{id:"tools",label:"More"}] as {id:View;label:string}[]).map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => navigate(item.id)} className={`mobile-nav-item${view === item.id ? " mobile-nav-item--active" : ""}`}><NavIcon view={item.id} /><span>{item.label}</span></button>)}</span></LiquidGlass></nav>
+      {compactNav ? <nav aria-label={copy.navLabel} className="study-mobile-nav fixed inset-x-0 bottom-0 z-40 lg:hidden"><LiquidGlass className="v3-mobile-glass" radius={16} bezel={10} tint="rgba(254,240,240,.92)" interactive={false}><span className="v3-mobile-grid">{([{id:"dashboard",label:"Home"},{id:"papers",label:"Papers"},{id:"practice",label:"Practice"},{id:"progress",label:"Progress"}] as {id:View;label:string}[]).map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => navigate(item.id)} className={`mobile-nav-item${view === item.id ? " mobile-nav-item--active" : ""}`}><NavIcon view={item.id} /><span>{item.label}</span></button>)}<button type="button" aria-expanded={moreOpen} aria-controls="app-more-sheet" aria-current={["topics","planner","notebook","tools"].includes(view) ? "page" : undefined} onClick={() => { setSwitcherOpen(false); setMoreOpen(!moreOpen); }} className={`mobile-nav-item${["topics","planner","notebook","tools"].includes(view) ? " mobile-nav-item--active" : ""}`}><NavIcon view="tools" /><span>More</span></button></span></LiquidGlass></nav> : null}
+      {compactNav && moreOpen ? <div id="app-more-sheet" className="app-more-sheet lg:hidden" role="region" aria-label="More destinations">
+        {([{id:"topics",label:"Topic questions"},{id:"planner",label:"Plan"},{id:"notebook",label:"Notebook"},{id:"tools",label:"Tools"}] as {id:View;label:string}[]).map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => navigate(item.id)}>{item.label}</button>)}
+        <button type="button" onClick={() => { setMoreOpen(false); setEditingSetup(true); }}>Edit subjects</button>
+        {user ? <button type="button" onClick={() => { setMoreOpen(false); void signOutUser(); }}>{authCopy.signOut}</button> : <button type="button" onClick={() => { setMoreOpen(false); setShowSignIn(true); }}>Sign in to sync</button>}
+        <button type="button" onClick={() => setMoreOpen(false)}>Close</button>
+      </div> : null}
       {searchOpen ? <GlobalSearch subjects={activeSubjects} notes={notes} plan={studyPlan} records={store.records} owner={user?.uid ?? "guest"} onClose={()=>setSearchOpen(false)} onNavigate={navigateSearch}/> : null}
     </div>
   );
 }
 
-function AppNav({ view, navigate, onSearch, signedIn, onSignIn, onSignOut, onEditSubjects }: { view: View; navigate: (view: View) => void; onSearch: () => void; signedIn: boolean; onSignIn: () => void; onSignOut: () => void; onEditSubjects: () => void }) {
+function AppNav({ view, navigate, onSearch, signedIn, onSignIn, onSignOut, onEditSubjects, subjects, subjectFilter, onSubjectFilter, switcherOpen, setSwitcherOpen, moreOpen, setMoreOpen }: { view: View; navigate: (view: View) => void; onSearch: () => void; signedIn: boolean; onSignIn: () => void; onSignOut: () => void; onEditSubjects: () => void; subjects: { id: string; name: string; code: string }[]; subjectFilter: string; onSubjectFilter: (id: string) => void; switcherOpen: boolean; setSwitcherOpen: (open: boolean) => void; moreOpen: boolean; setMoreOpen: (open: boolean) => void }) {
   const primary: { id: View; label: string }[] = [
     { id: "dashboard", label: "Home" },
     { id: "papers", label: "Papers" },
@@ -608,17 +646,39 @@ function AppNav({ view, navigate, onSearch, signedIn, onSignIn, onSignOut, onEdi
     { id: "tools", label: "Tools" },
   ];
   const inOverflow = overflow.some((item) => item.id === view);
+  const [filterText, setFilterText] = useState("");
+  const [tablet, setTablet] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 768px) and (max-width: 1023px)");
+    const update = () => setTablet(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  const switcherRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !switcherOpen) switcherRef.current?.focus();
+    wasOpen.current = switcherOpen;
+  }, [switcherOpen]);
+  const current = subjects.find((item) => item.id === subjectFilter);
+  const fullLabel = current ? `${current.code} ${current.name}` : "All subjects";
+  const shownSubjects = subjects.filter((item) => `${item.code} ${item.name}`.toLowerCase().includes(filterText.trim().toLowerCase()));
   return (
     <header className="app-topnav">
       <a href="#app-main" className="app-skip">Skip to content</a>
       <Link href="/" aria-label="Y-Paper home" className="app-topnav-mark"><Logo className="w-[5.5rem]" /></Link>
+      <span className="app-topnav-title" aria-hidden="true">{pageTitle(view)}</span>
       <nav aria-label={copy.navLabel} className="app-topnav-items">
         {primary.map((item) => (
-          <button key={item.id} type="button" onClick={() => navigate(item.id)} aria-current={view === item.id ? "page" : undefined} className={`app-topnav-item${view === item.id ? " is-active" : ""}`}>{item.label}</button>
+          <button key={item.id} type="button" onClick={() => navigate(item.id)} aria-current={view === item.id ? "page" : undefined} className={`app-topnav-item${view === item.id ? " is-active" : ""}${["planner", "progress", "notebook"].includes(item.id) ? " app-wide-only" : ""}`}>{item.label}</button>
         ))}
         <details className="app-topnav-more">
-          <summary className={inOverflow ? "is-active" : ""}>More</summary>
+          <summary className={inOverflow || (view === "planner" || view === "progress" || view === "notebook") ? "is-active" : ""}>More</summary>
           <div className="app-topnav-menu">
+            {primary.filter((item) => ["planner", "progress", "notebook"].includes(item.id)).map((item) => (
+              <button key={item.id} type="button" onClick={() => navigate(item.id)} aria-current={tablet && view === item.id ? "page" : undefined} className="app-narrow-only">{item.label}</button>
+            ))}
             {overflow.map((item) => (
               <button key={item.id} type="button" onClick={() => navigate(item.id)} aria-current={view === item.id ? "page" : undefined}>{item.label}</button>
             ))}
@@ -627,11 +687,27 @@ function AppNav({ view, navigate, onSearch, signedIn, onSignIn, onSignOut, onEdi
         </details>
       </nav>
       <div className="app-topnav-right">
-        <button type="button" className="v3-search-trigger" onClick={onSearch} aria-label="Search study space"><Search size={18}/><span>Search</span><kbd>⌘ K</kbd></button>
+        <div className="app-switcher">
+          <button ref={switcherRef} type="button" className="app-switcher-btn" aria-expanded={switcherOpen} aria-controls="app-switcher-menu" aria-keyshortcuts="S" onClick={() => { setMoreOpen(false); setSwitcherOpen(!switcherOpen); }}>
+            <span className="app-switcher-full">{fullLabel}</span>
+            <span className="app-switcher-code">{current ? current.code : "All"}</span>
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          </button>
+          {switcherOpen ? (
+            <div id="app-switcher-menu" className="app-switcher-menu">
+              {subjects.length > 6 ? <input type="search" className="field" aria-label="Find a subject" placeholder="Find a subject" value={filterText} onChange={(event) => setFilterText(event.target.value)} /> : null}
+              <button type="button" aria-pressed={subjectFilter === "all"} onClick={() => { onSubjectFilter("all"); setSwitcherOpen(false); }}>All subjects</button>
+              {shownSubjects.map((item) => (
+                <button key={item.id} type="button" aria-pressed={subjectFilter === item.id} onClick={() => { onSubjectFilter(item.id); setSwitcherOpen(false); }}>{item.code} {item.name}</button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <button type="button" className="v3-search-trigger" onClick={onSearch} aria-label="Search study space"><Search size={18}/><span className="app-search-label">Search</span><kbd>⌘ K</kbd></button>
         {signedIn ? (
-          <button type="button" onClick={onSignOut} className="btn btn-ghost btn-sm">{authCopy.signOut}</button>
+          <button type="button" onClick={onSignOut} className="btn btn-ghost btn-sm app-auth-desktop">{authCopy.signOut}</button>
         ) : (
-          <button type="button" onClick={onSignIn} className="btn btn-ghost btn-sm">Sign in to sync</button>
+          <button type="button" onClick={onSignIn} className="btn btn-ghost btn-sm app-auth-desktop">Sign in to sync</button>
         )}
       </div>
     </header>
@@ -653,7 +729,8 @@ function LoadingPanel({ label }: { label: string }) {
 }
 
 function pageTitle(view: View) {
-  return navItems.find((item) => item.id === view)?.label ?? copy.brand;
+  const names: Partial<Record<View, string>> = { dashboard: "Home", papers: "Papers", topics: "Topic questions", planner: "Plan", practice: "Practice", progress: "Progress", notebook: "Notebook", tools: "Tools" };
+  return names[view] ?? navItems.find((item) => item.id === view)?.label ?? copy.brand;
 }
 
 function StatCard({ label, value, detail }: { label: string; value: string; detail: string }) {
