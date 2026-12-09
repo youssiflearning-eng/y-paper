@@ -225,7 +225,8 @@ function ChooseInner() {
 
         <p className="small muted" style={{ marginTop: 22 }}>
           {PAPERS.length} real extended papers across Chemistry 0620, Biology 0610 and Physics 0625: Paper 2, Paper 4
-          and Paper 6, every variant, {ALL_YEARS[0]} back to {ALL_YEARS[ALL_YEARS.length - 1]}. Every file opens in the
+          and Paper 6, every variant, {ALL_YEARS[0]} back to {ALL_YEARS[ALL_YEARS.length - 1]}. That is everything PMT
+          has posted; a newer series appears here on the next build, once its files can be opened. Every file opens in the
           reader. Papers and mark schemes are hosted by Physics &amp; Maths Tutor and remain their copyright and
           Cambridge International&rsquo;s — see <Link href="/terms">terms</Link>.
         </p>

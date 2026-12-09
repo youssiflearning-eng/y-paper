@@ -62,7 +62,8 @@ export default function TermsPage() {
             The list of papers is read from PMT&rsquo;s own listings
             {catalogueSource === "pmt" && catalogueGeneratedAt ? ` (last read ${catalogueGeneratedAt})` : ""}. A paper
             appears in the catalogue only if its file could be reached when that list was built, so what you see is
-            what actually opens.
+            what actually opens. The listing is read again on every build, so a new exam series is added as soon as PMT
+            publishes it; the newest series in the catalogue right now is the most recent one they have posted.
           </p>
         </section>
 
