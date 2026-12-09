@@ -71,6 +71,16 @@ export type StudyNote = {
   createdAt: Timestamp | null;
 };
 
+export type StudyPlanItem = {
+  id: string;
+  subjectId: string;
+  topic: string;
+  dueDate: string;
+  minutes: number;
+  completed: boolean;
+  createdAt: Timestamp | null;
+};
+
 function requireDb() {
   if (!db) throw new Error("Firebase is not configured.");
   return db;
@@ -214,6 +224,39 @@ export async function setTopicCompleted(
     doc(firestore, "users", uid, "topicProgress", `${subjectId}-${slug}`),
     { subjectId, topic, completed, updatedAt: serverTimestamp() },
   );
+}
+
+export function subscribeStudyPlan(
+  uid: string,
+  onData: (items: StudyPlanItem[]) => void,
+  onError: (error: Error) => void,
+): () => void {
+  const firestore = requireDb();
+  const q = query(collection(firestore, "users", uid, "studyPlan"), orderBy("dueDate", "asc"), limit(200));
+  return onSnapshot(
+    q,
+    (snapshot) => onData(snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StudyPlanItem, "id">) }))),
+    onError,
+  );
+}
+
+export async function addStudyPlanItem(
+  uid: string,
+  item: Omit<StudyPlanItem, "id" | "createdAt" | "completed">,
+): Promise<void> {
+  await addDoc(collection(requireDb(), "users", uid, "studyPlan"), {
+    ...item,
+    completed: false,
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function setStudyPlanItemCompleted(uid: string, itemId: string, completed: boolean): Promise<void> {
+  await setDoc(doc(requireDb(), "users", uid, "studyPlan", itemId), { completed }, { merge: true });
+}
+
+export async function deleteStudyPlanItem(uid: string, itemId: string): Promise<void> {
+  await deleteDoc(doc(requireDb(), "users", uid, "studyPlan", itemId));
 }
 
 export function subscribeStudyNotes(

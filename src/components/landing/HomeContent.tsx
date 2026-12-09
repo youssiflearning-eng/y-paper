@@ -29,6 +29,12 @@ export function HomeContent() {
         </Reveal>
       </section>
 
+      <section className="landing-principles" aria-label="What makes Y-Paper useful">
+        <div><span>01</span><strong>Cambridge, kept focused</strong><small>Only the IGCSE subjects you actually study.</small></div>
+        <div><span>02</span><strong>Your progress, in one place</strong><small>Topics, practice marks, notes and a plan.</small></div>
+        <div><span>03</span><strong>Papers stay at their source</strong><small>Open verified links; no copied or stored PDFs.</small></div>
+      </section>
+
       <section id="features" className="landing-method" aria-label={home.methodHeading}>
         <div className="landing-method__intro"><p className="landing-eyebrow">{home.methodEyebrow}</p><h2>{home.methodHeading}</h2></div>
         <div className="landing-method__steps">
@@ -36,6 +42,12 @@ export function HomeContent() {
             <span className="method-step__number">0{index + 1}</span><div><h3>{step.title}</h3><p>{step.detail}</p></div>
           </article>)}
         </div>
+      </section>
+
+      <section className="landing-final-cta" aria-labelledby="landing-final-title">
+        <div><p className="landing-eyebrow">A better next session starts here</p><h2 id="landing-final-title">Make space for the work that matters.</h2><p>Set up once, then keep your revision moving—one topic, one paper, one session at a time.</p></div>
+        <div className="landing-final-action"><SignInButton /><span>Private to your Google account</span></div>
+        <OpticalLens idPrefix="final" />
       </section>
 
       <footer className="landing-footer">
@@ -69,7 +81,7 @@ function ElectricityWorkedExample() {
             <div className="given-value"><span>{home.voltageLabel}</span><strong>1.4 V</strong></div>
             <div className="given-value"><span>{home.currentLabel}</span><strong>0.26 A</strong></div>
           </div>
-          <OpticalLens />
+          <OpticalLens idPrefix="example" />
         </div>
 
         <div className="worked-solution" aria-label={home.solutionLabel}>
@@ -95,19 +107,19 @@ function PencilIcon() {
   );
 }
 
-function OpticalLens() {
+function OpticalLens({ idPrefix }: { idPrefix: string }) {
   return (
     <svg className="optical-lens" viewBox="0 0 164 164" aria-hidden="true">
       <defs>
-        <clipPath id="lens-clip"><circle cx="71" cy="68" r="48" /></clipPath>
-        <filter id="lens-bend" x="0" y="0" width="164" height="164" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+        <clipPath id={`lens-clip-${idPrefix}`}><circle cx="71" cy="68" r="48" /></clipPath>
+        <filter id={`lens-bend-${idPrefix}`} x="0" y="0" width="164" height="164" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
           <feTurbulence type="fractalNoise" baseFrequency="0.016 0.026" numOctaves="1" seed="4" result="liquid" />
           <feDisplacementMap in="SourceGraphic" in2="liquid" scale="7" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </defs>
-      <g clipPath="url(#lens-clip)">
+      <g clipPath={`url(#lens-clip-${idPrefix})`}>
         <circle cx="71" cy="68" r="48" fill="#fff" fillOpacity=".12" />
-        <g transform="translate(-4 -3) scale(1.1)" filter="url(#lens-bend)" opacity=".94">
+        <g transform="translate(-4 -3) scale(1.1)" filter={`url(#lens-bend-${idPrefix})`} opacity=".94">
           <path d="M31 47h73M31 54h73M31 61h73" stroke="#5D022A" strokeWidth="1.5" />
           <path d="M49 72c13-14 29-14 43 0s29 14 42 0" stroke="#FEF0F0" strokeWidth="5" />
         </g>

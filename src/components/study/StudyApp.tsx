@@ -13,6 +13,10 @@ import { PaperLibrary } from "@/components/study/PaperLibrary";
 import {
   addStudyNote,
   deleteStudyNote,
+  addStudyPlanItem,
+  deleteStudyPlanItem,
+  setStudyPlanItemCompleted,
+  subscribeStudyPlan,
   ensureUserDoc,
   saveStudentPreferences,
   recordAttempt,
@@ -22,10 +26,11 @@ import {
   subscribeTopicProgress,
   type Attempt,
   type StudyNote,
+  type StudyPlanItem,
   type TopicProgress,
 } from "@/lib/userData";
 
-type View = "dashboard" | "papers" | "topics" | "practice" | "notebook";
+type View = "dashboard" | "papers" | "topics" | "planner" | "practice" | "notebook";
 type Subject = (typeof catalog.subjects)[number];
 type Topic = { name: string };
 type CloudState = "connecting" | "ready" | "saving" | "error";
@@ -62,6 +67,19 @@ function dateLabel(attempt: Attempt) {
   return attempt.createdAt?.toDate().toLocaleDateString(undefined, { day: "numeric", month: "short" }) ?? copy.dateUnknown;
 }
 
+function localDateIso(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function addDays(dateIso: string, amount: number) {
+  const date = new Date(`${dateIso}T00:00:00`);
+  date.setDate(date.getDate() + amount);
+  return localDateIso(date);
+}
+
 function daysUntil(date: string) {
   const target = new Date(`${date}T00:00:00`);
   const today = new Date();
@@ -71,6 +89,12 @@ function daysUntil(date: string) {
   if (difference === 0) return "today";
   if (difference === 1) return "tomorrow";
   return `in ${difference} days`;
+}
+
+function formatPlanDate(date: string) {
+  const day = daysUntil(date);
+  if (day === "today" || day === "tomorrow") return day[0].toUpperCase() + day.slice(1);
+  return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
 export function StudyApp() {
@@ -84,6 +108,11 @@ export function StudyApp() {
   const [topicProgress, setTopicProgress] = useState<TopicProgress[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [notes, setNotes] = useState<StudyNote[]>([]);
+  const [studyPlan, setStudyPlan] = useState<StudyPlanItem[]>([]);
+  const [planSubject, setPlanSubject] = useState(subjects[0].id);
+  const [planTopic, setPlanTopic] = useState("");
+  const [planDate, setPlanDate] = useState("");
+  const [planMinutes, setPlanMinutes] = useState(25);
   const [cloudState, setCloudState] = useState<CloudState>("connecting");
   const [cloudError, setCloudError] = useState<CloudError>("generic");
   const [signInBusy, setSignInBusy] = useState(false);
@@ -110,6 +139,11 @@ export function StudyApp() {
   const completedCount = topicProgress.filter((item) => item.completed && activeSubjectIds.includes(item.subjectId)).length;
   const totalTopicCount = activeSubjects.reduce((sum, item) => sum + (topicsBySubject[item.id]?.length ?? 0), 0);
   const totalProgress = totalTopicCount ? Math.round((completedCount / totalTopicCount) * 100) : 0;
+  const todayIso = localDateIso();
+  const weekEndIso = addDays(todayIso, 6);
+  const plannedThisWeek = studyPlan.filter((item) => item.dueDate >= todayIso && item.dueDate <= weekEndIso);
+  const completedThisWeek = plannedThisWeek.filter((item) => item.completed).length;
+  const openPlanItems = studyPlan.filter((item) => !item.completed);
   const cloudMessage = cloudState === "error"
     ? cloudError === "database" ? copy.syncDatabaseMissing
       : cloudError === "permission" ? copy.syncRulesMissing
@@ -118,10 +152,14 @@ export function StudyApp() {
       : cloudState === "connecting" ? copy.syncConnecting : copy.syncLive;
 
   useEffect(() => {
+    setPlanDate(localDateIso());
+  }, []);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const requestedView = params.get("view");
     const requestedSubject = params.get("subject");
-    if (requestedView === "papers" || requestedView === "topics" || requestedView === "practice" || requestedView === "notebook" || requestedView === "dashboard") setView(requestedView);
+    if (requestedView === "papers" || requestedView === "topics" || requestedView === "planner" || requestedView === "practice" || requestedView === "notebook" || requestedView === "dashboard") setView(requestedView);
     if (requestedSubject && subjects.some((subject) => subject.id === requestedSubject)) setTopicFilter(requestedSubject);
   }, []);
 
@@ -130,6 +168,7 @@ export function StudyApp() {
       setTopicProgress([]);
       setAttempts([]);
       setNotes([]);
+      setStudyPlan([]);
       setPreferences(null);
       setSetupLoaded(false);
       setCloudState("connecting");
@@ -149,6 +188,7 @@ export function StudyApp() {
         if (savedPreferences?.subjects.length) {
           setTopicFilter((current) => savedPreferences.subjects.includes(current) ? current : savedPreferences.subjects[0]);
           setNoteSubject((current) => savedPreferences.subjects.includes(current) ? current : savedPreferences.subjects[0]);
+          setPlanSubject((current) => savedPreferences.subjects.includes(current) ? current : savedPreferences.subjects[0]);
         }
         setSetupLoaded(true);
         setCloudState("ready");
@@ -163,6 +203,7 @@ export function StudyApp() {
           subscribeTopicProgress(user.uid, setTopicProgress, onError),
           subscribeRecentAttempts(user.uid, setAttempts, onError),
           subscribeStudyNotes(user.uid, setNotes, onError),
+          subscribeStudyPlan(user.uid, setStudyPlan, onError),
         );
       })
       .catch((error: unknown) => {
@@ -229,6 +270,23 @@ export function StudyApp() {
     }
   }
 
+  async function submitPlanItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user || !planTopic.trim() || !planDate) return;
+    const saved = await runCloudAction(() => addStudyPlanItem(user.uid, {
+      subjectId: planSubject,
+      topic: planTopic.trim(),
+      dueDate: planDate,
+      minutes: planMinutes,
+    }));
+    if (saved) setPlanTopic("");
+  }
+
+  async function togglePlanItem(item: StudyPlanItem) {
+    if (!user) return;
+    await runCloudAction(() => setStudyPlanItemCompleted(user.uid, item.id, !item.completed));
+  }
+
   async function submitNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user || !noteText.trim()) return;
@@ -254,9 +312,7 @@ export function StudyApp() {
     }
   }
 
-  if (loading) {
-    return <main className="flex min-h-dvh items-center justify-center bg-blush"><p role="status" className="text-sm text-burgundy/70">{copy.loading}</p></main>;
-  }
+  if (loading) return <LoadingPanel label={copy.loading} />;
 
   if (!isFirebaseConfigured) {
     return (
@@ -315,9 +371,7 @@ export function StudyApp() {
   const isBusy = cloudState === "connecting" || cloudState === "saving";
   const time = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 
-  if (!setupLoaded) {
-    return <main className="flex min-h-dvh items-center justify-center bg-blush"><p role="status" className="text-sm text-burgundy/70">{copy.loading}</p></main>;
-  }
+  if (!setupLoaded) return <LoadingPanel label={copy.loading} />;
 
   if (!preferences || editingSetup) {
     return <StudySetup subjects={subjects} initial={preferences} saving={cloudState === "saving"} saveError={cloudState === "error" ? cloudMessage : actionError ? copy.genericError : ""} onSave={(next) => void savePreferences(next)} onCancel={preferences ? () => setEditingSetup(false) : undefined} />;
@@ -326,7 +380,7 @@ export function StudyApp() {
   return (
     <div className="study-shell min-h-dvh bg-blush lg:flex">
       <aside className="study-sidebar sticky top-0 z-30 hidden h-dvh w-[264px] shrink-0 flex-col border-r border-blush-border bg-white px-5 py-6 lg:flex">
-        <Link href="/" aria-label="Y-Paper home" className="flex w-fit items-center rounded-md"><Logo className="w-[6.5rem]" /></Link>
+        <Link href="/" aria-label="Y-Paper home" className="flex w-fit items-center rounded-md"><Logo light className="w-[6.5rem]" /></Link>
         <p className="mt-10 px-3 text-xs font-semibold text-burgundy/50">{copy.sideLabel}</p>
         <nav aria-label={copy.navLabel} className="mt-3 space-y-1">
           {navItems.map((item) => <button key={item.id} type="button" onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} className={`app-nav-item ${view === item.id ? "app-nav-item--active" : ""}`}><NavIcon view={item.id} />{item.label}</button>)}
@@ -345,6 +399,7 @@ export function StudyApp() {
             <Link href="/" aria-label="Y-Paper home" className="flex items-center rounded-md lg:hidden"><Logo className="w-[5.5rem]" /></Link>
             <div className="hidden min-w-0 lg:block"><p className="truncate text-sm font-semibold">{pageTitle(view)}</p><p className="mt-0.5 text-xs text-burgundy/60">{user.email}</p></div>
             <span className={`ml-auto hidden items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium sm:flex ${cloudState === "error" ? "border-burgundy/40 bg-blush" : "border-blush-border bg-white"}`} role="status"><span className={`size-2 rounded-full ${cloudState === "error" ? "bg-burgundy" : "bg-burgundy/70"}`} />{cloudState === "error" ? copy.syncNeedsAttention : cloudState === "saving" ? copy.syncSaving : cloudState === "connecting" ? copy.syncConnecting : copy.syncLive}</span>
+            <button type="button" onClick={() => setView("planner")} className="btn btn-primary btn-sm hidden md:inline-flex">Plan a session <ArrowIcon /></button>
             <button type="button" onClick={() => setEditingSetup(true)} className="hidden text-xs font-medium underline underline-offset-4 sm:inline-flex">Edit subjects</button>
             <button type="button" onClick={() => setEditingSetup(true)} className="btn btn-ghost btn-sm sm:hidden">Setup</button>
             <button type="button" onClick={() => void signOutUser()} className="btn btn-ghost btn-sm lg:hidden">{authCopy.signOut}</button>
@@ -372,11 +427,16 @@ export function StudyApp() {
 
             {preferences.remindersEnabled ? <p className="mt-4 rounded-xl border border-blush-border bg-white px-4 py-3 text-sm leading-6">{onboarding.reminderNudge}</p> : null}
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <StatCard label={copy.revisedTopics} value={`${completedCount}/${totalTopicCount}`} detail={copy.starterListNote} />
               <StatCard label={copy.practiceMarks} value={String(activeAttempts.length)} detail={copy.savedToAccount} />
               <StatCard label={copy.notebookNotes} value={String(notes.length)} detail={copy.privateAccount} />
+              <StatCard label="Open study sessions" value={String(openPlanItems.length)} detail={`${completedThisWeek}/${plannedThisWeek.length} done this week`} />
             </div>
+            <section className="plan-preview mt-6" aria-labelledby="plan-preview-title">
+              <div className="plan-preview-head"><div><p className="setup-section-kicker">A LIGHTER WAY TO STAY ON TRACK</p><h2 id="plan-preview-title">Your next study sessions</h2></div><button type="button" onClick={() => setView("planner")} className="btn btn-secondary btn-sm">Open study plan <ArrowIcon /></button></div>
+              {openPlanItems.length ? <ul className="plan-preview-list">{openPlanItems.slice(0, 3).map((item) => <li key={item.id}><span className="plan-preview-date">{formatPlanDate(item.dueDate)}</span><span className="plan-preview-topic">{item.topic}</span><span className="plan-preview-meta">{subjects.find((subject) => subject.id === item.subjectId)?.name ?? item.subjectId} · {item.minutes} min</span></li>)}</ul> : <p className="plan-preview-empty">No sessions planned yet. Add one small, specific revision block and future-you is already ahead.</p>}
+            </section>
 
             <div className="mt-9 flex flex-wrap items-end justify-between gap-4">
               <div><p className="eyebrow">{copy.subjectSection}</p><h2 className="mt-3 text-2xl font-semibold tracking-[-.04em]">{copy.subjectHeading}</h2></div>
@@ -408,7 +468,29 @@ export function StudyApp() {
               <section className="rounded-2xl border border-blush-border bg-white p-5 sm:p-6" aria-labelledby="recent-heading"><div className="flex items-center justify-between gap-3"><h2 id="recent-heading" className="text-lg font-semibold">{copy.recentActivity}</h2><button type="button" onClick={() => setView("practice")} className="text-sm font-medium text-burgundy/70 underline underline-offset-4">{copy.practiceLink}</button></div>
                 {activeAttempts.length ? <ul className="mt-3 divide-y divide-blush-border">{activeAttempts.slice(0, 5).map((attempt) => <li key={attempt.id} className="flex items-center justify-between gap-4 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{attempt.topic}</p><p className="mt-1 text-xs text-burgundy/60">{attempt.subject} · {dateLabel(attempt)}</p></div><span className="shrink-0 rounded-lg bg-blush px-3 py-2 text-sm font-semibold tabular-nums">{attempt.score}/{attempt.total}</span></li>)}</ul> : <p className="mt-3 rounded-xl bg-blush p-4 text-sm leading-6 text-burgundy/70">{copy.emptyActivity}</p>}
               </section>
-              <section className="rounded-2xl border border-blush-border bg-white p-5 sm:p-6"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">{copy.quickActions}</h2><span className="text-xs text-burgundy/60">{copy.oneStep}</span></div><div className="mt-4 grid gap-3"><QuickAction icon="topic" label={copy.openTopics} detail={copy.quickTopics} onClick={() => setView("topics")} /><QuickAction icon="practice" label={copy.continuePractice} detail={copy.quickPractice} onClick={() => setView("practice")} /><QuickAction icon="note" label={copy.notebookTitle} detail={copy.quickNotebook} onClick={() => setView("notebook")} /></div></section>
+              <section className="rounded-2xl border border-blush-border bg-white p-5 sm:p-6"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">{copy.quickActions}</h2><span className="text-xs text-burgundy/60">{copy.oneStep}</span></div><div className="mt-4 grid gap-3"><QuickAction icon="topic" label={copy.openTopics} detail={copy.quickTopics} onClick={() => setView("topics")} /><QuickAction icon="planner" label="Plan one study session" detail="Choose a subject, topic and time block" onClick={() => setView("planner")} /><QuickAction icon="practice" label={copy.continuePractice} detail={copy.quickPractice} onClick={() => setView("practice")} /><QuickAction icon="note" label={copy.notebookTitle} detail={copy.quickNotebook} onClick={() => setView("notebook")} /></div></section>
+            </div>
+          </section> : null}
+
+          {view === "planner" ? <section className="planner-page" aria-labelledby="planner-title">
+            <div className="planner-page-heading"><div><p className="eyebrow">A plan that fits real life</p><h1 id="planner-title">Small sessions. Steady progress.</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-burgundy/70">Turn a subject into one clear next step. Your plan is private, syncs with your account, and can change whenever your week does.</p></div><span className="planner-week-total"><strong>{completedThisWeek}/{plannedThisWeek.length}</strong><span>sessions done this week</span></span></div>
+            <div className="planner-week-strip" aria-label="Your next seven days">{Array.from({ length: 7 }, (_, index) => { const date = addDays(todayIso, index); const count = studyPlan.filter((item) => item.dueDate === date && !item.completed).length; return <div key={date} className={`planner-day${date === todayIso ? " planner-day--today" : ""}`}><span>{index === 0 ? "Today" : new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short" })}</span><strong>{new Date(`${date}T00:00:00`).getDate()}</strong><small>{count ? `${count} ${count === 1 ? "session" : "sessions"}` : "Open"}</small></div>; })}</div>
+            <div className="planner-layout">
+              <form className="planner-create" onSubmit={(event) => void submitPlanItem(event)}><div className="planner-form-title"><span className="planner-form-index">+</span><div><p className="setup-section-kicker">MAKE IT SPECIFIC</p><h2>Add a study session</h2></div></div>
+                <label className="planner-label">Subject<select className="field mt-2" value={planSubject} onChange={(event) => setPlanSubject(event.target.value)}>{activeSubjects.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.code}</option>)}</select></label>
+                <label className="planner-label">What will you work on?<input required maxLength={120} className="field mt-2" value={planTopic} onChange={(event) => setPlanTopic(event.target.value)} placeholder="e.g. Review refraction questions" /></label>
+                <div className="grid gap-3 sm:grid-cols-2"><label className="planner-label">When?<input required min={todayIso} type="date" className="field mt-2" value={planDate} onChange={(event) => setPlanDate(event.target.value)} /></label><label className="planner-label">Time block<select className="field mt-2" value={planMinutes} onChange={(event) => setPlanMinutes(Number(event.target.value))}>{[15, 25, 40, 60].map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes</option>)}</select></label></div>
+                <button type="submit" disabled={!planTopic.trim() || isBusy || !activeSubjects.length} className="btn btn-primary w-full">Add to my plan <ArrowIcon /></button>
+                <p className="planner-privacy">✳ Saved privately to your Y-Paper account</p>
+              </form>
+              <section className="planner-sessions" aria-labelledby="sessions-heading"><div className="planner-sessions-head"><div><p className="setup-section-kicker">YOUR UPCOMING WORK</p><h2 id="sessions-heading">Study sessions</h2></div><span className="planner-session-count">{openPlanItems.length} open</span></div>
+                {studyPlan.length ? <ul className="planner-session-list">{studyPlan.map((item) => { const subject = subjects.find((candidate) => candidate.id === item.subjectId); const overdue = !item.completed && item.dueDate < todayIso; return <li key={item.id} className={`planner-session${item.completed ? " planner-session--done" : ""}`}>
+                  <button type="button" className="planner-check" disabled={isBusy} aria-pressed={item.completed} aria-label={item.completed ? `Reopen ${item.topic}` : `Mark ${item.topic} complete`} onClick={() => void togglePlanItem(item)}>{item.completed ? "✓" : ""}</button>
+                  <div className="planner-session-copy"><h3>{item.topic}</h3><p>{subject?.name ?? item.subjectId} · {item.minutes} min</p></div>
+                  <div className={`planner-session-date${overdue ? " planner-session-date--overdue" : ""}`}><strong>{overdue ? "Past due" : formatPlanDate(item.dueDate)}</strong><small>{item.dueDate}</small></div>
+                  <button type="button" className="planner-delete" disabled={isBusy} aria-label={`Delete ${item.topic}`} onClick={() => void runCloudAction(() => deleteStudyPlanItem(user.uid, item.id))}>Remove</button>
+                </li>; })}</ul> : <div className="planner-empty"><span aria-hidden="true">↗</span><h3>Your week is still yours.</h3><p>Add one small session to get started. You can adjust or clear it any time.</p></div>}
+              </section>
             </div>
           </section> : null}
 
@@ -449,9 +531,13 @@ export function StudyApp() {
         </main>
       </div>
 
-      <nav aria-label={copy.navLabel} className="study-mobile-nav fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-blush-border bg-white px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">{navItems.map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)} className={`mobile-nav-item${view === item.id ? " mobile-nav-item--active" : ""}`}><NavIcon view={item.id} /><span>{item.label}</span></button>)}</nav>
+      <nav aria-label={copy.navLabel} className="study-mobile-nav fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-blush-border bg-white px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">{navItems.map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)} className={`mobile-nav-item${view === item.id ? " mobile-nav-item--active" : ""}`}><NavIcon view={item.id} /><span>{item.label}</span></button>)}</nav>
     </div>
   );
+}
+
+function LoadingPanel({ label }: { label: string }) {
+  return <main className="study-loading" role="status" aria-live="polite"><span className="study-loading-mark" aria-hidden="true">Y</span><p>{label}</p><span className="study-loading-track" aria-hidden="true"><i /></span></main>;
 }
 
 function pageTitle(view: View) {
@@ -467,8 +553,8 @@ function ProgressDonut({ value }: { value: number }) {
   return <span className="relative flex size-12 items-center justify-center"><svg aria-hidden="true" viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90"><circle cx="20" cy="20" r="16" fill="none" stroke="rgb(93 2 42 / .12)" strokeWidth="3"/><circle cx="20" cy="20" r="16" fill="none" stroke="#5d022a" strokeWidth="3" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - value / 100)} strokeLinecap="round"/></svg><span className="text-[11px] font-semibold tabular-nums">{value}%</span></span>;
 }
 
-function QuickAction({ icon, label, detail, onClick }: { icon: "topic" | "practice" | "note"; label: string; detail: string; onClick: () => void }) {
-  return <button type="button" onClick={onClick} className="flex items-center gap-3 rounded-xl border border-blush-border p-3 text-left transition-colors hover:bg-blush"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-highlight"><NavIcon view={icon === "topic" ? "topics" : icon === "practice" ? "practice" : "notebook"} /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{label}</span><span className="mt-0.5 block text-xs text-burgundy/60">{detail}</span></span><span className="text-lg text-burgundy/50" aria-hidden="true">→</span></button>;
+function QuickAction({ icon, label, detail, onClick }: { icon: "topic" | "planner" | "practice" | "note"; label: string; detail: string; onClick: () => void }) {
+  return <button type="button" onClick={onClick} className="flex items-center gap-3 rounded-xl border border-blush-border p-3 text-left transition-colors hover:bg-blush"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-highlight"><NavIcon view={icon === "topic" ? "topics" : icon === "planner" ? "planner" : icon === "practice" ? "practice" : "notebook"} /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{label}</span><span className="mt-0.5 block text-xs text-burgundy/60">{detail}</span></span><span className="text-lg text-burgundy/50" aria-hidden="true">→</span></button>;
 }
 
 function NavIcon({ view }: { view: View }) {
@@ -476,6 +562,7 @@ function NavIcon({ view }: { view: View }) {
     dashboard: "M4 4h6v6H4zM14 4h6v4h-6zM14 12h6v8h-6zM4 14h6v6H4z",
     papers: "M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 0v5h5M9 12h7M9 16h7",
     topics: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+    planner: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1Zm3 8h3m-3 4h7",
     practice: "M12 3v3m0 12v3m9-9h-3M6 12H3m15.36-6.36-2.12 2.12M7.76 16.24l-2.12 2.12m12.72 0-2.12-2.12M7.76 7.76 5.64 5.64M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
     notebook: "M6 4h12a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 0v14m4-9h6m-6 4h6",
   };

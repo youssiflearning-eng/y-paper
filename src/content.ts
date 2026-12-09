@@ -165,6 +165,7 @@ export const studyApp = {
     { id: "dashboard", label: "Home" },
     { id: "papers", label: "Past papers" },
     { id: "topics", label: "Topic questions" },
+    { id: "planner", label: "Study plan" },
     { id: "practice", label: "Practice" },
     { id: "notebook", label: "Notebook" },
   ],
