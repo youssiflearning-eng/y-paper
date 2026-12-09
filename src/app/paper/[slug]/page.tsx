@@ -244,14 +244,14 @@ function WorkspaceInner() {
     const scheme = paperFiles(paper)?.ms ? await markSchemeText(paperSlug(paper)) : "";
     setProgress(0.45);
 
-    const token = await getIdToken();
+    let token = await getIdToken();
 
-    try {
-      const response = await fetch("/api/mark", {
+    const send = async (bearerToken: string | null) =>
+      fetch("/api/mark", {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(bearerToken ? { authorization: `Bearer ${bearerToken}` } : {}),
         },
         body: JSON.stringify({
           paper: {
@@ -279,6 +279,17 @@ function WorkspaceInner() {
         }),
       });
 
+    try {
+      let response = await send(token);
+      // an expired or unreadable token gets one fresh one, never a wall
+      if (response.status === 401) {
+        const fresher = await getIdToken(true);
+        if (fresher && fresher !== token) {
+          token = fresher;
+          response = await send(token);
+        }
+      }
+
       const payload = (await response.json()) as {
         result?: MarkResult;
         error?: string;
@@ -295,10 +306,10 @@ function WorkspaceInner() {
               : payload.error === "no_credits"
                 ? "No credits left today"
                 : payload.error === "sign_in_required"
-                  ? "Sign in to mark"
+                  ? "Marking could not confirm your account"
                   : "That did not work",
           text: payload.message ?? "The page was not marked. Nothing was charged, and your writing is safe.",
-          retryable: !["marking_not_configured", "no_credits", "sign_in_required"].includes(payload.error ?? ""),
+          retryable: !["marking_not_configured", "no_credits"].includes(payload.error ?? ""),
         });
         setMode("failed");
         return;

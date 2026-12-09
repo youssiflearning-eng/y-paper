@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { bearer, identityFrom } from "@/lib/serverIdentity";
+import { bearer, resolveIdentity } from "@/lib/serverIdentity";
 import { charge, refund } from "@/lib/quota";
 import type { MarkResult, MarkRow, MarkState } from "@/lib/marking";
 
@@ -386,23 +386,15 @@ export async function POST(request: Request) {
   const mime = `image/${match[1]}`;
   const data = match[2];
 
-  // who is asking is decided by the signed token, never by the page
-  const who = await identityFrom(request);
-  if (!who) {
-    return NextResponse.json(
-      {
-        error: "sign_in_required",
-        message: "Sign in to mark a page. Reading and writing are free without an account.",
-      },
-      { status: 401 },
-    );
-  }
-
-  // one credit a page, counted here before any model is asked; the owner is not counted
+  // who is asking is decided by the token the browser already holds, never by
+  // the page. If it cannot be read, the page is still marked - it is simply not
+  // counted - because a check must never stand between a student and their mark.
+  const { identity: who, reason } = await resolveIdentity(request);
   const token = bearer(request);
   let charged = false;
-  let left: number | "unlimited" = "unlimited";
-  if (!who.owner && token) {
+  let left: number | "unlimited" | null = null;
+
+  if (who && !who.owner && token) {
     const spend = await charge(who.uid, token);
     if (!spend.ok) {
       const empty = spend.reason === "empty";
@@ -418,9 +410,11 @@ export async function POST(request: Request) {
     }
     charged = true;
     left = spend.remaining;
+  } else if (!who) {
+    console.warn(`marking: unverified caller (${reason}); page marked and not charged`);
   }
   const giveBack = async () => {
-    if (charged && token) await refund(who.uid, token);
+    if (charged && token && who) await refund(who.uid, token);
   };
 
   // start somewhere different each time, so every key shares the load, then walk
@@ -500,7 +494,11 @@ export async function POST(request: Request) {
       parsed = JSON.parse(text.slice(from, to + 1));
     }
 
-    return NextResponse.json({ result: coerce(input, parsed), credits: left });
+    return NextResponse.json({
+      result: coerce(input, parsed),
+      credits: left,
+      counted: who ? (who.owner ? "owner" : "charged") : "unverified",
+    });
   } catch {
     await giveBack();
     return NextResponse.json(

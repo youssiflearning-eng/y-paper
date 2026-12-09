@@ -71,7 +71,7 @@ type Store = {
   isOwner: boolean;
   unlimited: boolean;
   /** the Firebase token the server checks, refreshed on every request */
-  getIdToken: () => Promise<string | null>;
+  getIdToken: (force?: boolean) => Promise<string | null>;
   applyCredits: (remaining: number) => void;
   nextResetAt: number;
   resetLabel: string;
@@ -375,12 +375,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCredits((prev) => ({ ...prev, remaining: Math.max(0, remaining) }));
   }, []);
 
-  const getIdToken = useCallback(async () => {
+  const getIdToken = useCallback(async (force = false) => {
     const auth = getFbAuth();
     const person = auth?.currentUser;
     if (!person) return null;
     try {
-      return await person.getIdToken();
+      return await person.getIdToken(force);
     } catch {
       return null;
     }
