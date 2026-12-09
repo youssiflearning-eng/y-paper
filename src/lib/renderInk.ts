@@ -42,7 +42,7 @@ export function strokesToPng(strokes: Stroke[], width = 1024, height = 1448): st
     }
   }
 
-  return canvas.toDataURL("image/png");
+  return canvas.toDataURL("image/jpeg", 0.86);
 }
 
 /**
@@ -94,5 +94,7 @@ export function pageToPng(base: HTMLCanvasElement | null, strokes: Stroke[], wid
       ctx.stroke();
     }
   }
-  return canvas.toDataURL("image/png");
+  // a JPEG keeps a full page under a megabyte, which every marking service
+  // takes and which still reads as handwriting at this size
+  return canvas.toDataURL("image/jpeg", 0.84);
 }

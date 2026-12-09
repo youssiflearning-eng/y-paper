@@ -5,13 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useStore } from "@/lib/store";
 import { Logo } from "./Logo";
+import { CreditsIcon, HomeIcon, MarkedIcon, PapersIcon } from "./icons";
 import { RimSurface } from "./Glass";
 
 const NAV = [
-  { href: "/dashboard", label: "Dashboard", tab: "Home" },
-  { href: "/papers", label: "Choose a paper", tab: "Papers" },
-  { href: "/marked", label: "My marked pages", tab: "Marked" },
-  { href: "/credits", label: "Credits", tab: "Credits" },
+  { href: "/dashboard", label: "Dashboard", tab: "Home", Icon: HomeIcon },
+  { href: "/papers", label: "Choose a paper", tab: "Papers", Icon: PapersIcon },
+  { href: "/marked", label: "My marked pages", tab: "Marked", Icon: MarkedIcon },
+  { href: "/credits", label: "Credits", tab: "Credits", Icon: CreditsIcon },
 ];
 
 /** Only the account that runs the site can load /admin; the link appears for it alone. */
@@ -84,6 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav aria-label="Sections">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className={`side__item ${active === n.href ? "is-active" : ""}`}>
+              <n.Icon size={17} />
               {n.label}
             </Link>
           ))}
@@ -110,7 +112,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {NAV.map((n) => (
           <Link key={n.href} href={n.href} className={`tabbar__item ${active === n.href ? "is-active" : ""}`}>
             <span className="tabbar__icon" aria-hidden>
-              {n.tab[0]}
+              <n.Icon size={21} strokeWidth={active === n.href ? 2 : 1.7} />
             </span>
             {n.tab}
           </Link>

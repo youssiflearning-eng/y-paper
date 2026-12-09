@@ -2867,3 +2867,45 @@
     display: none;
   }
 }
+
+/* the one line that makes a failure report useful */
+.confirm__detail {
+  margin-top: 10px;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--indigo-60);
+  opacity: 0.8;
+}
+
+/* --- the side rail and the phone tab bar carry real icons ------- */
+
+.side__item {
+  gap: 10px;
+}
+
+.side__item svg {
+  flex: none;
+  opacity: 0.62;
+}
+
+.side__item.is-active svg {
+  opacity: 1;
+}
+
+@media (max-width: 900px) {
+  .tabbar__icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 0;
+    display: grid;
+    place-items: center;
+    font-size: 0;
+    background: none !important;
+    color: inherit;
+  }
+
+  .tabbar__item.is-active .tabbar__icon {
+    background: none;
+    color: var(--indigo);
+  }
+}

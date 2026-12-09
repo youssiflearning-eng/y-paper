@@ -146,6 +146,7 @@ async function ask(
   prompt: string,
   mime: string,
   data: string,
+  plain = false,
 ): Promise<{ status: number; body: string }> {
   if (t.kind === "google") {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${t.model}:generateContent?key=${encodeURIComponent(t.key)}`;
@@ -159,7 +160,10 @@ async function ask(
             parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }],
           },
         ],
-        generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
+        generationConfig: {
+          temperature: 0.2,
+          ...(plain ? {} : { responseMimeType: "application/json" }),
+        },
       }),
       signal: AbortSignal.timeout(TRY_MS),
     });
@@ -450,7 +454,17 @@ export async function POST(request: Request) {
       break;
     }
 
-    const text = answerText(target, reply.body);
+    let text = answerText(target, reply.body);
+    if (!text.trim() && target.kind === "google") {
+      // some of these models answer an empty part when they are forced into
+      // JSON mode; ask the same one again, plainly, before leaving it
+      try {
+        const again = await ask(target, instruction(input), mime, data, true);
+        if (again.status >= 200 && again.status < 300) text = answerText(target, again.body);
+      } catch {
+        /* the next target will do */
+      }
+    }
     if (!text.trim()) {
       // answered, but with nothing usable: the next key may do better
       lastStatus = 0;

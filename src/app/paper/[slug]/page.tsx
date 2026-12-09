@@ -57,7 +57,13 @@ function WorkspaceInner() {
   const [tool, setTool] = useState<Tool>("pen");
   const [zoomIdx, setZoomIdx] = useState(0);
   const [mode, setMode] = useState<"idle" | "confirm" | "marking" | "failed">("idle");
-  const [failure, setFailure] = useState<{ title: string; text: string; retryable: boolean } | null>(null);
+  const [failure, setFailure] = useState<{
+    title: string;
+    text: string;
+    retryable: boolean;
+    /** a short code, so a report says exactly what happened */
+    detail?: string;
+  } | null>(null);
   const [progress, setProgress] = useState(0);
   const [saveState, setSaveState] = useState<"saved" | "saving">("saved");
   const [writing, setWriting] = useState(false);
@@ -309,6 +315,7 @@ function WorkspaceInner() {
                   ? "Marking could not confirm your account"
                   : "That did not work",
           text: payload.message ?? "The page was not marked. Nothing was charged, and your writing is safe.",
+          detail: `${response.status} · ${payload.error ?? "unknown"}`,
           retryable: !["marking_not_configured", "no_credits"].includes(payload.error ?? ""),
         });
         setMode("failed");
@@ -656,6 +663,7 @@ function WorkspaceInner() {
               <Glass tone="light" radius={14} bend={26} className="confirm__card">
                 <p className="confirm__title">{failure.title}</p>
                 <p className="confirm__text">{failure.text}</p>
+                {failure.detail && <p className="confirm__detail">{failure.detail}</p>}
                 <div className="confirm__actions">
                   {failure.retryable && (
                     <button type="button" className="btn btn-solid" onClick={runMarking}>

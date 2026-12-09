@@ -194,3 +194,40 @@ export function DownloadIcon({ size = 16 }: { size?: number }) {
     </svg>
   );
 }
+
+export function HomeIcon({ size = 16, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <Glyph size={size} strokeWidth={strokeWidth}>
+      <path d="M3.5 10.5 12 3.5l8.5 7" />
+      <path d="M5.5 9.5V20h13V9.5" />
+      <path d="M10 20v-5.5h4V20" />
+    </Glyph>
+  );
+}
+
+export function PapersIcon({ size = 16, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <Glyph size={size} strokeWidth={strokeWidth}>
+      <path d="M6 3h8l4 4v14H6z" />
+      <path d="M14 3v4h4" />
+      <path d="M9.5 12h5M9.5 15.5h5" />
+    </Glyph>
+  );
+}
+
+export function MarkedIcon({ size = 16, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <Glyph size={size} strokeWidth={strokeWidth}>
+      <path d="M20.5 6.5 9.5 17.5 4 12" />
+    </Glyph>
+  );
+}
+
+export function CreditsIcon({ size = 16, strokeWidth = 1.8 }: IconProps) {
+  return (
+    <Glyph size={size} strokeWidth={strokeWidth}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M14.5 9.2a3 3 0 0 0-5 2.1c0 2.4 2.6 2.2 2.6 4a2.4 2.4 0 0 1-4 .8" />
+    </Glyph>
+  );
+}
