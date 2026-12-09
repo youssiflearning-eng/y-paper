@@ -16,8 +16,12 @@ const NAV = [
 
 export function Splash() {
   return (
-    <div style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
-      <Logo height={34} />
+    <div className="splash" aria-busy="true" aria-live="polite">
+      <div className="splash__bar" />
+      <div className="splash__inner">
+        <Logo height={30} />
+        <span className="splash__hint">Opening your desk</span>
+      </div>
     </div>
   );
 }

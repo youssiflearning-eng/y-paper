@@ -47,7 +47,7 @@ function DashboardInner() {
       <div className="dash">
         <div className="page-head">
           <div>
-            <h1 className={`dash__greet ${entered ? "is-written" : ""}`}>
+            <h1 className={`dash__greet ink-write ${entered ? "is-written" : ""}`}>
               Welcome back, {user?.name?.split(" ")[0] ?? "Youssif"}
             </h1>
             <p className="page-sub">

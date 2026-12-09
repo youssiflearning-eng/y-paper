@@ -1463,6 +1463,11 @@
     min-height: 0;
   }
 
+  .ws-body.has-panel .ws-phone-tools {
+    opacity: 0;
+    pointer-events: none;
+  }
+
   .confirm {
     display: none;
   }
@@ -1597,5 +1602,74 @@
 @media (min-width: 901px) {
   .mp-phone-bar {
     display: none;
+  }
+}
+
+/* the narrow phone bar keeps its three parts on one line */
+@media (max-width: 900px) {
+  .ws-bar__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ws-bar .credit-pill {
+    flex: 0 0 auto;
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .ws-bar .credit-pill__text {
+    white-space: nowrap;
+  }
+
+  .ws-bar .btn {
+    flex: 0 0 auto;
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 360px) {
+  .ws-bar .credit-pill__dot {
+    display: none;
+  }
+}
+
+/* the moment between the request and the first painted screen */
+.splash {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: 68px 1fr;
+}
+
+.splash__bar {
+  border-bottom: var(--hairline);
+  background: var(--page);
+}
+
+.splash__inner {
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  justify-items: center;
+  padding-bottom: 68px;
+}
+
+.splash__hint {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--indigo-60);
+  letter-spacing: 0.01em;
+}
+
+@media (max-width: 900px) {
+  .splash {
+    grid-template-rows: 56px 1fr;
+  }
+
+  .splash__bar {
+    border-bottom: none;
   }
 }

@@ -633,3 +633,18 @@ button {
   border-color: var(--mint);
   box-shadow: inset 0 0 0 1.5px var(--indigo);
 }
+
+/* what is shown on a phone and what is shown on a desktop */
+.only-phone {
+  display: none !important;
+}
+
+@media (max-width: 900px) {
+  .only-desktop {
+    display: none !important;
+  }
+
+  .only-phone {
+    display: inline !important;
+  }
+}

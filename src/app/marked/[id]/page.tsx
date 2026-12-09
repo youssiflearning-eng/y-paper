@@ -78,10 +78,13 @@ function MarkedInner() {
         <Link href="/dashboard" className="ws-bar__logo" aria-label="Dashboard">
           <Logo height={26} />
         </Link>
-        <span className="ws-bar__name">
+        <span className="ws-bar__name only-desktop">
           {paper.subjectName} {paper.code} · {paper.sessionLabel}
         </span>
-        <span className="ws-bar__meta">
+        <span className="ws-bar__name only-phone">
+          {paper.code} · page {page}
+        </span>
+        <span className="ws-bar__meta only-desktop">
           Page {page} of {paper.pages} · marked {markedAt}
         </span>
         <div className="ws-bar__right">
@@ -91,7 +94,8 @@ function MarkedInner() {
                 <span key={n} className={`dot ${n <= creditsLeft ? "is-filled" : ""}`} />
               ))}
             </span>
-            <span className="credit-pill__text">{creditsLeft} of 5 left today</span>
+            <span className="credit-pill__text only-desktop">{creditsLeft} of 5 left today</span>
+            <span className="credit-pill__text only-phone">{creditsLeft} of 5</span>
           </span>
           <button type="button" className="btn btn-solid" onClick={() => router.push(nextHref)}>
             Next page
