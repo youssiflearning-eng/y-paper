@@ -1,0 +1,1539 @@
+# y-Paper: design system, motion, liquid glass, dashboard, landing page, onboarding and non-AI features (v3)
+
+## 1. Your role and the outcome
+
+You are a senior product designer who also writes production front-end code. You are rebuilding the design system and the student dashboard of y-Paper, an IGCSE study app, adding a motion system and a liquid glass material, then building the non-AI features in section 7, the landing page in section 11, and the first-run flow and subject catalogue in section 12.
+
+Work inside the existing codebase. Keep the current stack, routes, auth and data layer. Do not rewrite the app. Do not add a state library or a UI kit unless something here is genuinely impossible without it, and if that happens, say so before you do it.
+
+The bar: a student opening y-Paper on a phone knows within three seconds what to study next. The product looks and moves like a well-made printed study planner that someone cared about, not a SaaS template with cards on it. Restrained, high contrast, confident type, no decoration that does not carry information. The motion is the kind you notice only when it is missing. The glass is a material with an edge, not a frosted rectangle.
+
+Three rules that override taste:
+
+1. Nothing you build may delay the answer to "what do I study next". Not a fade, not a blur, not a loading state that could have been a skeleton.
+2. Every effect has a floor. If the glass does not render, if the blur is unsupported, if motion is reduced, the interface must still be complete, legible and calm. Build the floor first, then add the material on top.
+3. You will be graded against section 9. Read it before you start, and again before you report.
+
+Every screen must survive a 360px viewport, a keyboard-only user, 200% browser zoom, and a phone in bright daylight. Ship in reviewable slices. Do not report a plan instead of the work.
+
+### 1.1 What this pass adds
+
+This is the second pass on a brief you have already been given. Keep everything from the first pass that still holds. This pass adds:
+
+- A motion system with real values, choreography, springs and a correct reduced-motion story (section 3).
+- A liquid glass material with actual refraction and dispersion at the edge, specified as a layer stack and as code, with the honest limits of each browser engine written down (section 4).
+- More component states, more edge cases, a self-grading rubric and an acceptance checklist that covers motion and glass (sections 5, 6, 8, 9).
+
+This is the third pass. It keeps every word of the second pass that still holds, and adds:
+
+- A landing page with a tablet hero that works a physics electricity question out in handwriting, with a pencil that follows the ink and highlights the answer, built in DOM and SVG rather than video (section 11).
+- A first-run flow with a Cambridge IGCSE subject catalogue: 105 syllabus codes across 85 subjects, each row carrying its own syllabus PDF, past papers page, grade thresholds and components, with grouping, search, core and extended, and a real "not sure yet" path (section 12).
+- A premium standard applied to every non-AI feature, and thirteen more features: syllabus checklist, weekly planner, study timer, exam-day pack, coursework planner, practical equipment lists, handwritten work capture, print packs, command words, search, export and deletion, notifications, Arabic RTL and accessibility settings (section 7).
+
+### 1.2 Browser reality you must design against
+
+Do not assume one engine. These are the facts this brief is written around, checked in November 2026:
+
+- `backdrop-filter` with the ordinary filter functions (`blur()`, `saturate()`, `brightness()`) is Baseline since September 2024 and ships in every current engine. Use it freely.
+- `backdrop-filter` with an SVG filter reference, `backdrop-filter: url(#filter)`, is **Chromium only**. Safari has never shipped it (WebKit bug 245510, open since September 2022, patches in review but not in a release). Firefox accepts the syntax but only draws filters its GPU path can handle, and an `feImage` plus `feDisplacementMap` chain is not one of them, so the effect is dropped silently.
+- Because `url()` is valid grammar, `@supports (backdrop-filter: url(#x))` returns true in Safari and Firefox. It cannot be used to detect whether the effect will draw. Gate refraction with a runtime engine check instead.
+- `linear()` easing is Baseline and widely available since December 2023 (Chrome 113, Firefox 112, Safari 17.2). Use it for springs.
+- `@property` is Baseline since July 2024 (Chrome 85, Firefox 128, Safari 16.4). Use it for animatable numbers.
+- Scroll-driven animations (`animation-timeline: scroll()` / `view()`) are Baseline since October 2026 (Chrome 115, Safari 26, Firefox 159), around 90% of users. Treat as an enhancement behind `@supports`.
+- View Transitions (same document) are Baseline since October 2025 (Chrome 111, Safari 18, Firefox 144). Optional enhancement, never required for navigation to work.
+- `prefers-reduced-transparency` ships in Chrome and Edge 119+ only. No Safari, no Firefox. You cannot rely on it as the only path to an opaque interface, which is why section 4.13 requires an in-app setting as well.
+
+Where this brief says "Chromium", it means Chrome, Edge, Opera, Brave, Arc and other Chromium browsers on desktop and Android. It does not include Chrome on iOS or iPadOS, which runs WebKit, so it gets the Safari path.
+
+## 2. Brand system
+
+The brand is two colours: burgundy `#5D022A` and blush `#FEF0F0`. Everything else in the interface is a tint of burgundy, a near-black neutral, or a semantic state colour. Do not invent a decorative third brand colour.
+
+Every number in this section was computed against the token it sits on. Do not round them, do not substitute a value that "looks close", and do not add a colour without computing its contrast against the surface it lands on.
+
+### 2.1 Colour tokens
+
+| Token | Hex | Where it is used | Contrast |
+|---|---|---|---|
+| `--bg` | `#FEF0F0` | Page background, app shell | base |
+| `--surface` | `#FFFFFF` | Cards, sheets, inputs | 1.11:1 vs `--bg` |
+| `--surface-sunken` | `#FBEAEB` | Wells, inset panels, the timer face | 1.06:1 vs `--bg`, decorative only, always paired with a border |
+| `--line` | `#E8CDD2` | Card borders, dividers, table rules | 1.34:1 vs `--bg`, decorative only |
+| `--line-strong` | `#A9737F` | Input and control edges | 3.48:1 vs `--bg` |
+| `--ink` | `#1F1A1C` | Primary text, numbers | 15.49:1 on `--bg` |
+| `--ink-2` | `#3D3438` | Dense table text | 10.84:1 |
+| `--ink-3` | `#6E4E5A` | Secondary text, labels, metadata | 6.53:1 |
+| `--brand` | `#5D022A` | Primary actions, active nav, brand text | 12.56:1 |
+| `--brand-hover` | `#7A0F3E` | Hover on primary | 9.63:1, white on it 10.68:1 |
+| `--brand-pressed` | `#45011F` | Pressed, and the top of the ramp | 14.83:1 |
+| `--brand-soft` | `#F9C9CF` | Selected chip, active pill, chart series 3 | burgundy text on it 9.47:1 |
+| `--brand-tint` | `#F3DEE2` | Row hover, table stripe, quiet panels | burgundy text on it 10.85:1 |
+| `--success` | `#0F7B5A` | Correct, submitted, improving | 4.73:1 |
+| `--warning` | `#8A5A00` | Deadline near, low storage | 5.34:1 |
+| `--danger` | `#B00020` | Errors, destructive actions | 6.61:1 |
+
+Rules that follow from those numbers:
+
+- White cards on a blush page are separated by a 1px `--line` border, never by shadow alone. White against blush is 1.11:1, so the border is the edge.
+- Body text is `--ink` at 16px. Secondary text is `--ink-3`. Never use `#8A6B76` (4.26:1) for body copy; it fails 4.5:1.
+- Primary buttons are `--brand` fill with white text (13.93:1). Secondary buttons are a white fill, `--line-strong` border, `--brand` text. Tertiary is `--brand` text with no border.
+- Input edges use `--line-strong`, not `--line`. A field you cannot see is not a field.
+- `--danger` sits only 1.9:1 from `--brand`, so red alone cannot signal an error next to burgundy. Every error carries an icon and a sentence, never colour alone.
+- Charts use burgundy at three values (`#5D022A`, `#9E2A5A` at 6.46:1, `#F9C9CF`) plus `--success` for an improving series. No rainbow palettes. Every series needs a direct label; a legend that forces colour comparison is a fail.
+- Disabled controls: `--brand` at 40% opacity with `--ink-3` text. Still readable, clearly inert.
+- Dark mode, only if it already exists: background `#1A0510`, surface `#240A16`, text `#FEF0F0` (16.76:1), muted `#C9A6AE` (8.45:1), accent `#F9C9CF` (13.31:1). If it does not exist, do not build it in this pass.
+
+### 2.2 State tokens
+
+Every interactive surface has the same five states, expressed as tokens so no component invents its own:
+
+| Token | Value | Use |
+|---|---|---|
+| `--state-hover` | `rgb(93 2 42 / 0.04)` | Overlay on any neutral surface |
+| `--state-pressed` | `rgb(93 2 42 / 0.08)` | Overlay while the pointer or finger is down |
+| `--state-selected` | `--brand-tint` | Persistent selection, never a hover colour reused |
+| `--state-disabled` | 40% opacity on the whole control | Applied to the control, never to individual children |
+| `--focus-ring` | `0 0 0 2px var(--bg), 0 0 0 4px var(--brand)` | Two-tone ring, so it survives on any surface including glass |
+
+The focus ring is two-tone on purpose. A single burgundy ring disappears against a burgundy button and against burgundy text. The inner 2px of page colour separates it from whatever it is sitting on. On glass surfaces, swap the inner colour to the glass tint so the ring does not look like a hole.
+
+### 2.3 Type
+
+- Interface text: Inter, weights 400, 500 and 600 only. No 700, no 800.
+- Headings and big numbers: a high-contrast serif (Fraunces if it is already available). Weight 500, tight tracking at display sizes.
+- All numerals use `font-variant-numeric: tabular-nums` so scores, countdowns and timers do not jitter. This is not optional and it is not a per-component decision; set it on `body` and inherit.
+- Only two type families ship. The logo is artwork, not a font; never typeset the wordmark in a script face.
+
+Scale at a 16px root, with the line height, weight and tracking each step actually uses:
+
+| Step | Size | Line height | Weight | Tracking | Use |
+|---|---|---|---|---|---|
+| `display-1` | 48px / 3rem | 1.05 | 500 serif | -0.02em | One number on a screen at most: days to exam |
+| `display-2` | 36px / 2.25rem | 1.1 | 500 serif | -0.015em | Timer face, predicted grade |
+| `h1` | 30px / 1.875rem | 1.2 | 600 sans | -0.01em | Page title |
+| `h2` | 24px / 1.5rem | 1.25 | 600 sans | -0.005em | Panel title |
+| `h3` | 20px / 1.25rem | 1.3 | 600 sans | 0 | Card title, subject name |
+| `body-lg` | 18px / 1.125rem | 1.55 | 400 | 0 | Question stems, reading text |
+| `body` | 16px / 1rem | 1.5 | 400 | 0 | Default |
+| `body-sm` | 14px / 0.875rem | 1.45 | 400 | 0 | Table cells, dense metadata |
+| `label` | 14px / 0.875rem | 1.3 | 500 | 0.01em | Field labels, button text |
+| `caption` | 12px / 0.75rem | 1.35 | 500 | 0.02em | Chips, counts, footnotes |
+
+Measure is capped at 68 characters for `body`, 60 for `body-lg`. Never justify text. Never centre more than two lines.
+
+### 2.4 Spacing, radii, elevation
+
+- Spacing, 4px base: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80. No arbitrary values, no 13px.
+- Semantic spacing, so layouts stop being invented per screen: page padding 24px desktop / 16px mobile, grid gutter 24px, section gap 32px, panel padding 24px, card padding 20px desktop / 16px mobile, row height 56px (dense) or 64px (comfortable), control height 40px desktop / 44px touch.
+- Radii: 8 for buttons and inputs, 12 for cards, 16 for sheets, modals and every glass surface, 999 for pills and chips. One radius per class of element, everywhere. Never nest a radius without subtracting the padding, or the corners will look pinched.
+- Elevation, tinted burgundy, never black:
+  - e1 `0 1px 2px rgb(93 2 42 / 0.06)`
+  - e2 `0 4px 12px rgb(93 2 42 / 0.08)`
+  - e3 `0 12px 32px rgb(93 2 42 / 0.12)`
+  - e4 `0 24px 64px rgb(93 2 42 / 0.16)`, sheets and modals only
+- Cards at rest are e1 plus a 1px `--line` border. Only the active or dragged item reaches e3.
+- Shadow never substitutes for a border on a light surface. It carries lift, not edge.
+
+### 2.5 Logo rules
+
+The mark is a hand-drawn burgundy script reading "y-Paper", with a hyphen, descenders on the "y" and the "p", and a thin underline flourish sweeping under the word and past its right edge. Treat it as artwork.
+
+- Crop the master file to the ink bounding box, then add clear space in layout rather than baking it in.
+- Clear space: at least the height of the lowercase "a" on all four sides. Nothing may touch or cross the flourish: no divider, no badge, no notification dot.
+- Minimum sizes: 96px wide for the full wordmark on screen, 24mm in print. Below 96px the script thins out and the flourish becomes a smudge.
+- Below 96px, switch to a small-size variant with the flourish removed and the stroke optically corrected, exported separately. Do not just scale the master down.
+- Icon and favicon: the wordmark is unreadable at 16 to 32px, so cut a monogram from the script "y" alone. 16 and 32px favicon, 180px touch icon, 512px maskable icon with the "y" at 60% of the tile and 20% padding.
+- Placement: sidebar top-left, 24px inset, 28px tall, burgundy on blush. On auth screens, centred at 200 to 240px wide. Reversed version (blush on burgundy) only on burgundy surfaces.
+- The wordmark never sits on a glass surface. Glass moves behind its content, and a hand-drawn script with hairline strokes loses its edge the moment a blurred card slides under it. The logo lives on solid blush or solid burgundy only. If a layout puts the logo in a top bar, that top bar is solid, not glass.
+- It appears once per screen, in the chrome. It never sits inside the content area beside a page title, and it never repeats in a header that already has it in the sidebar.
+- Never: recolour outside burgundy or blush, add a shadow, outline or gradient, stretch, rotate, animate the flourish, place it on a photo, or set it beside another logo at the same optical weight. Section 3 forbids animating it at all.
+## 3. Motion system
+
+Motion in y-Paper does one job: it tells the student what just happened and where it came from. It never performs. If a student can describe the animation without being asked, it is too much.
+
+### 3.1 Principles
+
+1. **Motion explains, it does not decorate.** Every animation answers "where did this come from" or "what changed". If it answers neither, delete it.
+2. **The tap is never behind the motion.** State changes on the frame the finger lands. Feedback may animate; the outcome never waits.
+3. **Only two properties animate: `transform` and `opacity`.** Plus `background-color`, `border-color`, `color`, `box-shadow` on small elements, and `stroke-dashoffset` for rings. Never `width`, `height`, `top`, `left`, `margin`, `padding`, or `font-size`. For a size or position change, use a FLIP transform.
+4. **Everything that enters, enters from somewhere.** Content that fades in from nowhere reads as a glitch. It moves 6 to 8px from the direction it logically came from, and no further.
+
+### 3.2 Tokens
+
+Durations. Pick from this scale; there is no other scale.
+
+| Token | Value | Use |
+|---|---|---|
+| `--dur-0` | `0ms` | Focus rings, error text, anything a keyboard user is waiting on |
+| `--dur-1` | `80ms` | Press feedback, toggle knob start, colour on hover out |
+| `--dur-2` | `120ms` | Hover in, small opacity and colour changes, tab cross-fade |
+| `--dur-3` | `180ms` | Small enter and exit, scrim, tooltip, menu |
+| `--dur-4` | `240ms` | Standard enter, row collapse, card reorder |
+| `--dur-5` | `320ms` | Large enter, page content, stat bars |
+| `--dur-6` | `420ms` | Sheets, celebration-free completion moments |
+| `--dur-7` | `560ms` | Reserved: the timer starting. Nothing else uses it |
+
+Rule: exits are faster than entrances. An element leaving takes 60 to 70% of the time it took to arrive, because the student has already moved on.
+
+Easings:
+
+```css
+:root {
+  /* enters: fast out of the gate, long soft landing */
+  --ease-out: cubic-bezier(0.25, 1, 0.5, 1);
+  /* exits: accelerate away, no soft landing */
+  --ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+  /* A to B on screen, both ends calm */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* scrim and opacity only, linear reads cleaner than eased at short durations */
+  --ease-linear: linear;
+}
+```
+
+Springs. These are damped-oscillator curves sampled at 24 points and written as `linear()` stops, so they are exact rather than a designer's guess. `linear()` is Baseline since December 2023, so no fallback is needed.
+
+```css
+:root {
+  /* zeta 0.95, 220ms, 0.6% undershoot: press and release */
+  --spring-tap: linear(0, 0.0293, 0.0997, 0.1912, 0.2905, 0.3892, 0.4821, 0.5666, 0.6413, 0.706, 0.7612, 0.8076, 0.8462, 0.8779, 0.9038, 0.9247, 0.9415, 0.9548, 0.9653, 0.9736, 0.98, 0.985, 0.9889, 0.9918, 0.994);
+
+  /* zeta 0.78, 300ms, 2.0% overshoot: modals, popovers, toggles */
+  --spring-snappy: linear(0, 0.0434, 0.1464, 0.2773, 0.4146, 0.5448, 0.6603, 0.7576, 0.836, 0.8967, 0.9418, 0.9738, 0.9953, 1.0088, 1.0162, 1.0194, 1.0198, 1.0185, 1.0162, 1.0135, 1.0108, 1.0083, 1.0061, 1.0043, 1.0028);
+
+  /* zeta 0.90, 460ms, 0.1% overshoot: sheets, the largest surface that moves */
+  --spring-soft: linear(0, 0.0327, 0.1109, 0.2119, 0.3208, 0.4278, 0.5272, 0.616, 0.6931, 0.7583, 0.8125, 0.8566, 0.8921, 0.9201, 0.9419, 0.9586, 0.9713, 0.9807, 0.9875, 0.9925, 0.9959, 0.9982, 0.9997, 1.0007, 1.0012);
+
+  /* zeta 0.62, 420ms, 8.3% overshoot: exactly one use, the task tick */
+  --spring-bouncy: linear(0, 0.0684, 0.2275, 0.4215, 0.6122, 0.7768, 0.9048, 0.9945, 1.0496, 1.0767, 1.0835, 1.0771, 1.0634, 1.0472, 1.0313, 1.0178, 1.0073, 1.0001, 0.9956, 0.9935, 0.993, 0.9936, 0.9948, 0.9962, 0.9975);
+}
+```
+
+`--spring-bouncy` has one home: the tick on a completed task row. Overshoot anywhere else reads as a wobble, and a study app that wobbles is a toy.
+
+Springs are for things a finger or pointer is directly moving. They are not for layout. A spring on a page-level container is always wrong.
+
+### 3.3 Choreography
+
+Implement exactly these. Each row is a specification, not a suggestion.
+
+| Moment | What moves | Timing |
+|---|---|---|
+| **Page enter** | The content container only. `opacity 0 → 1`, `translateY(8px) → 0`. The chrome does not move at all. | `--dur-4` `--ease-out`, no delay |
+| **List stagger** | Each row enters with the page-enter values, offset by 24ms, maximum 5 rows staggered, so the last one starts at 96ms. Rows after the fifth enter with the fifth. | `--dur-4` `--ease-out` |
+| **Sheet open** | Scrim `opacity 0 → 1`; sheet `translateY(100%) → 0` on `--spring-soft`; sheet contents `opacity 0 → 1` starting 60ms in. | Scrim `--dur-3` `--ease-linear`; sheet `--dur-6`; contents `--dur-3` |
+| **Sheet close** | Sheet `translateY(0) → 100%`; scrim fades. Contents do not fade separately, they travel with the sheet. | Sheet `--dur-3` `--ease-in`; scrim `--dur-3` |
+| **Modal open** | Scrim as above; panel `scale(0.96) → 1` and `opacity 0 → 1`. | `--dur-5` `--spring-snappy` |
+| **Modal close** | `scale(1) → 0.98`, `opacity → 0`. | `--dur-3` `--ease-in` |
+| **Tab switch** | Outgoing content `opacity → 0` at 90ms; incoming `opacity 0 → 1` plus `translateY(4px) → 0`. The active tab indicator slides to the new tab. | Content `--dur-2`; indicator `--dur-1` `--spring-tap` |
+| **Menu / popover** | `scale(0.98) → 1`, `opacity 0 → 1`, transform-origin at the trigger corner. | `--dur-3` `--spring-snappy` |
+| **Toast** | Enters `translateY(12px) → 0` + fade; leaves `opacity → 0` only, no movement, after 4s or on action. | In `--dur-4` `--ease-out`; out `--dur-3` `--ease-in` |
+| **Task row complete** | See 3.4. This is the one sequence in the product that is allowed to take its time. | 1.0s total, specified below |
+| **Subject card reorder** | FLIP: measure, apply the inverse transform, release to zero. No layout animation, no `transition: all`. | `--dur-4` `--ease-in-out` |
+| **Route change** | The new view renders immediately. The outgoing view fades over the incoming one, never the reverse, and never blocks. | `--dur-3` |
+
+Scrim: `rgb(31 26 28 / 0.32)`. Not black, not burgundy. Black scrims on a blush app look like a power cut; burgundy scrims make every sheet feel like an error.
+
+### 3.4 The task row completing
+
+This is the moment the product is built around, so it gets the only elaborate sequence in the app. Total 1.0s, and the student can interrupt it at any point by tapping the next row.
+
+1. `t=0`: the checkbox fills burgundy. `--dur-1`, `--ease-out`, no spring on the fill.
+2. `t=0`: the tick draws. `stroke-dashoffset` from full length to 0 over `--dur-4`, `--ease-out`. The tick is a single path, 12px, 2px stroke, blush.
+3. `t=80ms`: the checkbox itself scales `1 → 1.08 → 1` on `--spring-bouncy`. Nothing else uses that curve.
+4. `t=80ms`: the row's background goes to `--brand-tint` over `--dur-3`. Text colour does not change; nothing is struck through, greyed or shrunk.
+5. `t=120ms`: the reason line under the topic swaps to the completed state ("done today") by cross-fading the old text out and the new text in over `--dur-2`. Both lines are absolutely positioned so the row does not jump.
+6. `t=680ms`: the row collapses. `max-height` is not animated. Use a FLIP: measure the row's height, set it as an explicit height, transition `height` to 0 with `overflow: hidden` for this one case only, or animate `scaleY` plus a compensating `translateY` on the siblings. `--dur-4`, `--ease-in`.
+7. `t=680ms`: the rows below slide up by the collapsed height, `--dur-4`, `--ease-out`. They start 40ms after the collapse begins, not at the same time, or the stack looks like it is being squeezed.
+8. The due count in the panel header decrements at `t=0`, instantly, by cross-fading the old and new digits in place. It does not count down, and it does not animate.
+
+If the row is the last one, step 6 does not run. The row stays in place, completed, and the empty state for the panel appears below it after `--dur-4`.
+
+### 3.5 Micro-interactions
+
+Every control gets these. If a control is missing one, it is unfinished.
+
+| Control | Hover | Press | Release | Focus |
+|---|---|---|---|---|
+| Button (primary) | Background to `--brand-hover`, `--dur-2` | `scale(0.98)`, `--dur-1`, background to `--brand-pressed` | `scale(1)` on `--spring-tap` | Ring appears at `--dur-0` |
+| Button (secondary) | Background to `--state-hover`, `--dur-2` | `scale(0.98)`, background `--state-pressed` | `--spring-tap` | `--dur-0` |
+| Icon button | Background to `--state-hover` | `scale(0.94)`, `--dur-1` | `--spring-tap` | `--dur-0` |
+| Chip | Border to `--line-strong` | `scale(0.97)` | `--spring-tap` | `--dur-0` |
+| Toggle | Track `--line` → `--brand`, `--dur-2` | Knob stretches to 1.15x width, `--dur-1` | Knob travels on `--spring-bouncy`, 420ms | `--dur-0` |
+| Checkbox | Border to `--line-strong` | `scale(0.9)` | Fill `--dur-1`, tick `--dur-4` | `--dur-0` |
+| Input | Border to `--line-strong` | none | Caret only | Ring at `--dur-0`, label stays put |
+| Nav item | Background `--state-hover` | Background `--state-pressed` | none | `--dur-0` |
+| Link in text | Underline `text-decoration-thickness 1px → 2px`, `--dur-2` | none | none | `--dur-0` |
+| Table row | Background `--brand-tint` | none | none | `--dur-0` |
+
+Rules:
+
+- Press states are `--dur-1` and land on the first frame the finger is down. Anything slower feels like a missed tap and the student taps again.
+- Focus rings are `--dur-0` everywhere, without exception. A ring that fades in is a ring a keyboard user cannot see for 120ms, which is the whole time they needed it.
+- Hover does not exist on touch. Never gate information behind hover; if it matters, it is visible.
+- No control moves more than 2% on press. `scale(0.9)` on a full-width button is a bounce house.
+
+### 3.6 Numbers, rings and bars
+
+- Tabular figures everywhere, set on `body`. A countdown that shifts width as it ticks is the single most common tell of a badly built study app.
+- **Values change instantly and cross-fade.** The old and new digits are stacked in the same grid cell, the old fades out and the new fades in, `--dur-2`. No counting up, no rolling digits, no odometer. A student reading "3 due" must be able to trust the 3 on the first frame.
+- **Never count up on load.** A number that animates from 0 to 62% on page load is a lie about work that did not just happen, and it delays the answer. It is banned outright.
+- Progress rings animate `stroke-dashoffset`, not `stroke-dasharray`. `--dur-6` on first reveal only when the value was already known before the render, `--dur-4` on subsequent changes. The ring's track is always visible at `--line`.
+- Stat bars animate `transform: scaleX()` from a `transform-origin: left`, `--dur-5`, `--ease-out`. Width stays at 100% so nothing reflows.
+- If you need an animated number for a timer face, register the property so it interpolates rather than snapping:
+
+```css
+@property --count {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+```
+
+`@property` is Baseline since July 2024. Use it for the timer digits only. Everywhere else, cross-fade.
+
+- Timer digits are `display-2`, tabular, and update once per second on the second, not on a 1000ms interval that drifts. Recompute from a start timestamp each tick so a backgrounded tab does not lose time.
+
+### 3.7 Scroll-driven effects
+
+There is exactly one, and it earns its cost:
+
+- The floating session bar's tint alpha rises as the Today panel leaves the viewport. Implement with a scroll timeline where it is supported, and a class toggle where it is not:
+
+```css
+@supports (animation-timeline: scroll()) {
+  .session-bar { animation: bar-solidify linear both; animation-timeline: view(); animation-range: 200px 400px; }
+}
+```
+
+- Everything else is static. No parallax, no reveal-on-scroll, no sticky-scaling headers, no horizontal scroll hijacking.
+- Reveal-on-scroll is banned even though it is popular: it hides content the student has already scrolled to, it costs a scroll listener, and it makes the page feel slower than it is.
+- Scroll-driven animation never applies to text. Text that moves while being read is a legibility bug with a nice name.
+
+### 3.8 What must never animate, and why
+
+| Never | Why |
+|---|---|
+| The Today panel's data on first paint | It delays the one answer the screen exists to give, and implies work that did not happen. Values are final on the first frame. |
+| Anything between the tap and the result | A 200ms exit animation before a route change is 200ms of the student wondering whether the tap registered. Navigate immediately. |
+| Focus rings | They must be present the instant focus arrives, or keyboard navigation becomes a guessing game. |
+| Error messages | The text appears instantly at full contrast. The container may fade its background, the sentence may not fade in. |
+| Anything under a reading eye | Looping gradients, breathing shadows, animated illustrations and auto-playing carousels all cost attention for zero information. |
+| Blur radius | A blur is a per-pixel convolution. Animating the radius re-runs it every frame. If a blur must appear to change, cross-fade two pre-blurred layers. |
+| The logo | It is artwork. Section 2.5 says never, and this section repeats it. |
+| `width`, `height`, `top`, `left`, `margin` | They trigger layout on every frame. Use transform, or FLIP. |
+| A skeleton's shimmer under reduced motion | It becomes a frozen grey block that looks like a rendering failure. See 3.9. |
+| Confetti, particles, emoji bursts | Banned in section 6. Motion does not get an exception. |
+
+### 3.9 Reduced motion, done properly
+
+Zeroing every animation with `* { animation: none !important }` is not accessibility, it is breakage: skeletons freeze, spinners stop, and progress bars sit at 0 forever. Do this instead.
+
+**Three levels**, stored in the user's settings, initialised from the media query:
+
+```css
+@media (prefers-reduced-motion: reduce) { :root { --motion-level: 1; } }
+```
+
+Level 0, full. Everything in this section.
+Level 1, reduced (the default when the media query matches). Level 2, still (an explicit choice for vestibular disorders or low-end hardware).
+
+At level 1:
+
+- All transforms are removed: no translate, no scale, no springs, no stagger, no FLIP. Content appears in place.
+- Opacity transitions survive, shortened to 90ms and linear. A hard cut on a large surface is more jarring than a fast fade.
+- State changes stay instant: colour, fill, tick, ring value, bar length. They jump to their final value.
+- Press feedback becomes a background change at `--dur-1`, no scale. The button still acknowledges the tap.
+- Scroll-driven effects are off.
+- Loading still shows a skeleton, but it is a static block at the final geometry with a `--line` border, not a shimmer.
+- The timer still ticks. It is information, not decoration.
+
+At level 2: no transitions at all, every state change is immediate, and the skeleton is static.
+
+Two things never change at any level: focus rings still appear instantly, and every state is still distinguishable without motion. If a student cannot tell what happened because the animation was removed, the design was relying on the animation to carry meaning, which is a bug in the design, not in the fallback.
+
+Also honour `prefers-reduced-transparency` where it exists (Chrome and Edge 119+, and nothing else as of November 2026), and mirror it as an in-app setting, because Safari and Firefox have no such query and a student on Safari must still be able to turn the glass off. Section 4.13 specifies what that setting does.
+
+## 4. Liquid glass
+
+### 4.1 What the material is
+
+Glass here means a lens, not a frosted rectangle. Three physical cues separate the two, and all three are required:
+
+1. **The middle stays nearly sharp; the edge bends.** A flat blur smears everything evenly, which is glassmorphism. A lens keeps the centre close to the backdrop and pulls pixels inward near the rim, so straight lines behind the panel visibly curve as they cross the edge.
+2. **The bend is wavelength-dependent.** Blue bends more than red, so a high-contrast edge behind the glass splits into a thin chromatic fringe, two to four pixels wide, at the rim only.
+3. **There is a specular rim.** A bright highlight sits on the edge facing the light, plus a faint counter-highlight on the opposite edge, and a soft inner shadow under the top rim that reads as thickness.
+
+If a surface has only a blur and a white border, it is not this material and it must not be styled as if it were.
+
+### 4.2 The layer stack
+
+Build every glass surface as this stack, bottom to top. Each layer has one job; do not merge them.
+
+| # | Layer | Job | Implementation |
+|---|---|---|---|
+| 1 | Backdrop blur | Softens the backdrop slightly so the refracted edge is not competing with fine detail | `backdrop-filter: blur(2px) saturate(180%) brightness(1.02)` |
+| 2 | Edge refraction | Bends the backdrop near the rim along the edge normal | SVG `feImage` displacement map + `feDisplacementMap`, referenced from `backdrop-filter: url(#id)` |
+| 3 | Chromatic dispersion | Splits the bent edge into a 2 to 4px colour fringe | Three `feDisplacementMap` passes at different `scale`, each isolated to one channel with `feColorMatrix`, recombined with `feBlend mode="screen"` inside the same filter |
+| 4 | Tint | Guarantees contrast for text on top | `background-color: rgb(255 255 255 / 0.62)` (light) or `rgb(26 5 16 / 0.62)` (dark) |
+| 5 | Specular rim | Reads as a lit edge and defines the surface | 1px gradient border via a masked pseudo-element, plus `inset 0 1px 0` white highlight |
+| 6 | Inner shadow | Reads as thickness | `inset 0 -1px 0 rgb(93 2 42 / 0.06)`, `inset 0 2px 10px rgb(93 2 42 / 0.04)` |
+| 7 | Grain (optional) | Kills banding in the tint over flat areas | 2% opacity noise, a 64px tiled data-URL texture, `mix-blend-mode: overlay` |
+
+Layers 1 to 3 are the material. Layers 4 to 6 are what make it usable and legible. Layers 1 and 4 to 6 ship in every engine; layers 2 and 3 ship in Chromium only, and section 4.9 explains exactly how to gate them.
+
+### 4.3 The CSS layer
+
+This is the floor, and it must look finished on its own. Every Safari and Firefox student sees only this.
+
+```css
+.yp-glass {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--radius-glass);   /* 16px, or 999px for the floating pill */
+  background-color: rgb(255 255 255 / 0.62);
+  -webkit-backdrop-filter: blur(2px) saturate(180%) brightness(1.02);
+  backdrop-filter: blur(2px) saturate(180%) brightness(1.02);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.70),
+    inset 0 -1px 0 rgb(93 2 42 / 0.06),
+    inset 0 2px 10px rgb(93 2 42 / 0.04),
+    0 0 0 1px rgb(93 2 42 / 0.12),
+    0 4px 12px rgb(93 2 42 / 0.08);
+}
+```
+
+Keep the `-webkit-` line: Safari shipped only the prefixed property from Safari 9 until the unprefixed one arrived in Safari 18.
+
+Numbers that matter here, all measured:
+
+- Blur radius is 2px, never more than 6px. Above about 8px there is no sharp detail left for the refraction to bend, and you have rebuilt frosted glass with extra steps.
+- `saturate(180%)` restores the colour the tint washes out. Range 150 to 200%. Below 150 the glass looks grey; above 220 the backdrop starts to look radioactive.
+- The white tint at 0.62 over the blush page measures 1.07:1 against the page, so **the tint cannot be what defines the surface**. The hairline in the box-shadow does that job (1.28:1 at 12% burgundy, decorative), together with the lift shadow. This is why the border is not optional and why a glass surface over a flat empty page still reads as a layer.
+- The 1px `0 0 0 1px` spread shadow is the hairline, not a border, so it never adds to the box model and never shifts layout.
+
+### 4.4 Edge refraction: the displacement map
+
+`feDisplacementMap` moves each output pixel by an amount it reads from a second image. Per the Filter Effects specification, red in the map drives horizontal movement, green drives vertical, a channel value of 128 (0.5) means "do not move", and `scale` is the largest shift in pixels.
+
+So the map is a picture of the edge itself: neutral grey through the middle, and near the rim, values that push pixels inward along the edge normal.
+
+Generate it on a canvas from a signed distance field. This is the whole technique, and it is what makes the bend follow the rim instead of wobbling:
+
+```js
+function buildDisplacementMap(cssW, cssH, radius, bezel, dpr = Math.min(devicePixelRatio || 1, 2)) {
+  const w = Math.max(2, Math.round(cssW * dpr));
+  const h = Math.max(2, Math.round(cssH * dpr));
+  const r = Math.min(radius * dpr, Math.min(w, h) / 2);
+  const b = Math.max(1, bezel * dpr);
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(w, h);
+
+  // signed distance to a rounded rectangle: negative inside, positive outside
+  const sdf = (x, y) => {
+    const qx = Math.abs(x - w / 2) - (w / 2 - r);
+    const qy = Math.abs(y - h / 2) - (h / 2 - r);
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const inset = -sdf(x, y);          // distance in from the edge
+      let dx = 0, dy = 0;
+      if (inset > 0 && inset < b) {
+        const nx = sdf(x + 1, y) - sdf(x - 1, y);   // gradient points outward
+        const ny = sdf(x, y + 1) - sdf(x, y - 1);
+        const len = Math.hypot(nx, ny) || 1;
+        const t = 1 - inset / b;                    // 1 at the rim, 0 at the bezel's inner edge
+        const strength = t * t;                     // squared falloff keeps the middle flat
+        dx = (-nx / len) * strength;
+        dy = (-ny / len) * strength;
+      }
+      const i = (y * w + x) * 4;
+      img.data[i]     = 128 + dx * 127;
+      img.data[i + 1] = 128 + dy * 127;
+      img.data[i + 2] = 128;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas.toDataURL("image/png");
+}
+```
+
+Parameter ranges that look right on a phone:
+
+| Parameter | Range | Notes |
+|---|---|---|
+| `bezel` | 12 to 18px for controls, 20 to 28px for sheets and bars | How far in from the edge the bend reaches. More than a third of the shorter side and the middle stops being flat. |
+| `scale` | 10 to 18px for a 40 to 56px tall control, 24 to 40px for a bar or sheet | The largest pixel shift. **`scale` must stay below `bezel`**, or the lens pulls in pixels from outside the element and reads as a smear, not a bend. |
+| `radius` | The element's own `border-radius`, in CSS pixels | Must match exactly. A map built for 16px on a 999px pill bends the corners into mush. |
+| `dpr` | Cap at 2 | Above 2 the per-pixel loop costs more than the quality it buys. |
+
+The map is generated once per size and cached by `(width, height, radius, bezel)`. Regenerate on resize, debounced at 150ms, never per frame. The loop is O(pixels); at 2x on a 390x64 bar that is 100k iterations, which is fine once and unacceptable sixty times a second.
+
+### 4.5 Dispersion: one filter, three bends
+
+Do not stack three elements with three `backdrop-filter`s to get colour fringing. Each one re-reads the backdrop and you pay three times, and the stacking also makes the inner layers sample each other. Do the whole thing inside one filter graph: three displacement passes at different scales, each isolated to a single channel, then summed.
+
+```html
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <filter id="yp-glass-refract" x="-8%" y="-8%" width="116%" height="116%"
+          color-interpolation-filters="sRGB">
+    <!-- the canvas map, as a data URL image resource (see 4.9 for why this matters) -->
+    <feImage id="yp-map" x="0" y="0" width="100%" height="100%"
+             preserveAspectRatio="none" result="map"/>
+
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="18"
+                       xChannelSelector="R" yChannelSelector="G" result="dR"/>
+    <feColorMatrix in="dR" type="matrix" result="cR"
+      values="1 0 0 0 0
+              0 0 0 0 0
+              0 0 0 0 0
+              0 0 0 1 0"/>
+
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="21"
+                       xChannelSelector="R" yChannelSelector="G" result="dG"/>
+    <feColorMatrix in="dG" type="matrix" result="cG"
+      values="0 0 0 0 0
+              0 1 0 0 0
+              0 0 0 0 0
+              0 0 0 1 0"/>
+
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="24"
+                       xChannelSelector="R" yChannelSelector="G" result="dB"/>
+    <feColorMatrix in="dB" type="matrix" result="cB"
+      values="0 0 0 0 0
+              0 0 0 0 0
+              0 0 1 0 0
+              0 0 0 1 0"/>
+
+    <feBlend in="cR" in2="cG" mode="screen" result="rg"/>
+    <feBlend in="rg" in2="cB" mode="screen"/>
+  </filter>
+</svg>
+```
+
+```css
+.yp-glass.is-refracting {
+  backdrop-filter: url(#yp-glass-refract) blur(1px) saturate(180%);
+}
+```
+
+Why this works, and the three details that break it if you skip them:
+
+- **The three scales are the dispersion.** Red at 18, green at 21, blue at 24 gives a 3px spread between the red and blue edges, which is a fringe you can see and not a rainbow. Keep the total spread between 2 and 6px. More than that and the glass looks like a cheap 3D render from 2011.
+- **Blue bends most.** That is the physical order and it also reads correctly: the fringe appears on the outside of the curve in cool light.
+- **`feBlend mode="screen"` recombines exactly**, not approximately, because the three channel matrices are disjoint: screening a red-only image with a green-only image returns each channel untouched. `feComposite operator="arithmetic" k2="1" k3="1"` also works and is one primitive instead of two, if you prefer.
+- **The filter region must be larger than the element** (`x="-8%" width="116%"`). Displacement pulls pixels from outside the border box, and the default `-10%/120%` is generous enough, but a region clipped to the element cuts the fringe off at the rim and leaves a hard line.
+- **Blur comes after the displacement and stays at 1px.** Blurring first destroys the edge detail the refraction is bending.
+
+### 4.6 The specular rim
+
+A single white inset line is not a rim. A rim has a bright side, a fade, and a faint opposite counter-highlight, and it follows the border radius exactly. Build it as a masked gradient border, so the highlight is brightest at the top-left and dies by the bottom-right:
+
+```css
+.yp-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    145deg,
+    rgb(255 255 255 / 0.90) 0%,
+    rgb(255 255 255 / 0.28) 28%,
+    rgb(255 255 255 / 0) 55%,
+    rgb(93 2 42 / 0.10) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+```
+
+- The 1px `padding` plus the mask-composite exclusion is what turns a filled box into a border, and `border-radius: inherit` is what keeps it on the curve. Without `inherit` the highlight cuts across the corner.
+- On the light glass, a white rim is 1.03:1 against the glass body, so **the rim is a sheen, not an edge**. The edge is the burgundy hairline at 12%, and on interactive glass it is `--line-strong` at 3.48:1. Do not ask one 1px line to do both jobs.
+- The counter-highlight at the bottom right is burgundy at 10%, not white. A white counter-highlight on a light surface is invisible and just costs a layer.
+- Hover raises the top-left stop from 0.90 to 1.0 and the `inset 0 1px 0` from 0.70 to 0.85, over `--dur-2`. That is the entire hover state. Do not scale glass.
+
+### 4.7 Masking, so only the edge distorts
+
+The displacement map already does the masking: neutral 128 through the middle means zero shift, and the squared falloff means the bend dies out before the centre. Do not add a CSS `mask` on top of it to "protect" the middle; you will fight the map, and a CSS mask on the element makes it a backdrop root, which kills the whole effect (see 4.9).
+
+If you need the distortion to stop earlier than the SDF falloff allows, change `bezel`. It is one number.
+
+### 4.8 Where `feTurbulence` belongs, and where it does not
+
+`feTurbulence` plus `feDisplacementMap` is the combination most articles reach for, and for edge refraction it is the wrong tool. Be clear about why:
+
+- `feTurbulence` produces a smooth noise field. Noise has no idea where the edge is. Displacing with it gives every pixel a random offset, so the result is a wobble across the whole panel, not a bend at the rim. It is the "underwater" look, not a lens.
+- It also costs more: turbulence is evaluated per pixel, per octave, every frame the filter runs.
+- Whether the combination is even valid is contested. A Mozilla engineer's reading of the tainted-primitive rules is that turbulence used as the displacement map makes the map a pass-through; a commenter argues the restriction only covers tainted primitives, which turbulence is not. Do not build a visual identity on a contested reading.
+
+Where it does belong, with parameters:
+
+- **Surface imperfection.** A `feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2"` rendered once into a small data URL, tiled at 64px, at 2% opacity, `mix-blend-mode: overlay`, on the glass. It breaks up banding in the tint over flat colour. It is not displacement; it is texture.
+- **The hover wobble on the floating session pill**, if you want one. `baseFrequency="0.012 0.02"`, `numOctaves="1"`, `seed` fixed, displacement `scale="3"`, applied with `filter: url()` to the pill's own specular layer only (not the backdrop), animated by changing `seed` on a 400ms loop only while hovered. This works in every engine because `filter: url()` on content the element owns is universally supported, unlike the backdrop path. If it looks like jelly, delete it.
+
+### 4.9 Browser reality and how to gate it
+
+| Capability | Chrome / Edge / Chromium | Safari (incl. iOS) | Firefox |
+|---|---|---|---|
+| `backdrop-filter` with `blur()`, `saturate()` | Yes, Chrome 76+ | Yes, Safari 18 unprefixed, 9+ prefixed | Yes, Firefox 103+ |
+| `backdrop-filter: url(#filter)` | Yes | **No.** WebKit bug 245510, open since Sept 2022, patches in review, not shipped | **Silently dropped.** Firefox accepts the syntax but does not draw non-GPU filters on the backdrop path |
+| `@supports (backdrop-filter: url(#x))` | true | **true, and wrong** | **true, and wrong** |
+| SVG filter over a live `<video>` | Yes | **No** | Yes |
+| `prefers-reduced-transparency` | Chrome and Edge 119+ | No | No |
+| `mix-blend-mode: plus-lighter` | Chrome 100+ | Safari 9.1+ | Firefox 99+ |
+
+Gate the refraction with a runtime engine check, never with `@supports`:
+
+```js
+const canRefract =
+  "userAgentData" in navigator &&                       // Chromium-only API, absent in Safari, Firefox and all iOS browsers
+  CSS.supports("backdrop-filter", "blur(1px)") &&
+  !matchMedia("(prefers-reduced-transparency: reduce)").matches &&
+  !document.documentElement.classList.contains("reduce-glass");
+```
+
+`navigator.userAgentData` is the cheapest honest signal available: it exists in the Chromium family and nowhere else, including not in Chrome on iOS, which is WebKit underneath. Do not parse the user agent string.
+
+Five traps that will cost you a day each if you do not know them:
+
+1. **A tainted displacement map is a silent pass-through.** An `feImage` result is tainted when its `href` is a same-document `#element` reference, or when it fetches an image cross-origin in no-CORS mode. A tainted map used as `in2` makes `feDisplacementMap` return its input unmodified, with no error and no console warning. So: always feed the map as a **data URL** (`canvas.toDataURL()`), never as `<feImage href="#someRect">`, and never from a CDN without CORS headers.
+2. **`color-interpolation-filters` defaults to `linearRGB`.** The whole technique depends on 128 meaning "no shift", and in linear space it does not. Set `color-interpolation-filters="sRGB"` on the `<filter>` element or the entire panel shifts off-centre.
+3. **`backdrop-filter` samples only up to the nearest backdrop root.** Any ancestor with `filter`, `opacity < 1`, `mask`, `clip-path`, `mix-blend-mode`, another `backdrop-filter`, or `will-change` naming one of those becomes a backdrop root, and the glass then sees nothing behind it. This is the number one cause of "the blur works in the demo and not in the app". Consequences: never animate `opacity` on a glass element or any ancestor of one (fade the scrim instead, and move the glass with transform); never put glass inside a wrapper that is mid-fade; `will-change: transform` is safe, `will-change: opacity` is not.
+4. **Safari caches SVG filter output by filter ID.** If you reuse one filter ID for two elements at different sizes, or update a map in place, Safari can keep serving the stale render. Generate a unique ID per surface instance, and change the ID when the map changes.
+5. **Safari will not run an SVG filter over a live `<video>`.** The paper library has no video, but the timer screen might one day. Keep video out from under glass entirely.
+
+### 4.10 Performance budget
+
+`backdrop-filter` re-reads and re-filters whatever is behind it. Cost scales with the area of the surface and the blur radius, and it is paid every frame the backdrop changes. web.dev's own guidance is blunt: it may harm performance, test before deploying. So the budget is a hard rule, not a preference.
+
+- **At most 3 glass surfaces on screen at once**, and at most 1 with dispersion. A sticky top bar, a bottom tab bar and one open sheet is the maximum. If a fourth is needed, one of them becomes solid.
+- **Total glass area no more than 30% of the viewport.** Measure it; do not eyeball it.
+- **Blur radius 2px on phones, 2 to 6px on desktop.** Never more than 12px anywhere.
+- **Freeze on scroll.** Add `.is-scrolling` to `<html>` on scroll start, remove it 120ms after scroll stops, and while it is present drop every glass surface to the cheap path: `backdrop-filter: blur(4px) saturate(160%)` with no `url()` filter, and no refraction. The bend is invisible while the page is moving anyway.
+- **Nothing animates under glass.** If a surface behind the glass is animating (a mastery ring sweeping, a skeleton shimmer, a video), the glass is re-filtering every frame. Move the animation out from under it, or make the glass solid for the duration.
+- **Never** put `backdrop-filter` on: list rows, table cells, any element that repeats in a list, cards that scroll, the Today panel, or anything with a `position: sticky` inside a scroller. Glass is for chrome and floating layers.
+- **Never** animate a blur radius, and never `transition: backdrop-filter`. Cross-fade two elements instead.
+- **Measure it.** In Chrome DevTools, a Performance trace of a 5-second scroll with all glass surfaces visible must hold 60fps on a mid-range Android profile. If it drops below 50fps, remove the dispersion from the largest surface first, then reduce the count to 2.
+
+### 4.11 Contrast on glass
+
+Glass sits over an unknown backdrop, so the tint is a floor, not a decoration. All of these were measured against the composites, with the worst case being a burgundy `#5D022A` panel scrolling under the chrome:
+
+**Light glass**, `rgb(255 255 255 / a)`:
+
+| Alpha | `--ink` over burgundy | `--ink-3` over burgundy | `--ink` over page | `--ink-3` over page |
+|---|---|---|---|---|
+| 0.62 | 7.23:1 | 3.05:1 ✗ | 16.50:1 | 6.95:1 |
+| 0.70 | 8.85:1 | 3.73:1 ✗ | 16.61:1 | 7.00:1 |
+| 0.82 | 11.74:1 | 4.95:1 ✓ | 16.83:1 | 7.10:1 |
+
+**Dark glass**, `rgb(26 5 16 / a)` with blush `#FEF0F0` text: 0.62 gives 5.07:1 over a white backdrop, 16.14:1 over burgundy; 0.70 gives 6.82:1 over white.
+
+Rules:
+
+- Light glass tint floor is **0.62**. That is the minimum that keeps `--ink` above 4.5:1 over the darkest thing in the app.
+- On light glass at 0.62, **`--ink-3` is banned**: it measures 3.05:1 over burgundy. Secondary text on glass is `--ink`. If a label genuinely needs the quieter colour, raise the tint to 0.82, at which point the surface is nearly opaque and you should question why it is glass at all.
+- Dark glass tint floor is **0.62**, and it is the only variant allowed over anything that is not a known light surface.
+- Any text over glass needs the two-tone focus ring and a check in the browser at the busiest backdrop it can actually sit over, not the prettiest one.
+- Test the worst case, not the average: put a burgundy-filled subject card directly under the top bar and read every label on it.
+
+### 4.12 Taste: where glass goes and where it does not
+
+Glass belongs to chrome and to layers that float above content. It is a signal that "this is not the page, this is the interface". Spend it.
+
+**Allowed**, and this is the complete list:
+
+- The sticky top bar (solid if it carries the logo, per 2.5).
+- The mobile bottom tab bar.
+- The floating session pill on the Today panel.
+- Sheets, modals and the command palette.
+- Popovers, menus, tooltips and the notification panel.
+- Toasts and the offline banner.
+
+**Banned**, also complete:
+
+- The Today panel, the subject cards, the stat strip, the exam countdown strip. These carry reading text and data, and data under a moving backdrop is a legibility bug.
+- Anything inside a scrolling list.
+- Anything with an animation underneath it.
+- Table cells, inputs, or form fields. A field with a backdrop-filter is a field whose contrast changes as the page scrolls.
+- Full-screen backgrounds. A whole page of glass is a filter over everything, which is the most expensive thing you can build and looks like a cheap mockup.
+- Two glass surfaces stacked. The inner one samples the outer one and the result is mud.
+
+One test before you ship any glass surface: cover the page with a worst-case backdrop (a burgundy card, a chart, dense text), scroll it under the glass, and read every word on the glass. If anything is hard to read at any scroll position, the surface is wrong, not the backdrop.
+
+### 4.13 The fallback ladder
+
+Build all four tiers. Tier 0 is the design, tiers 1 to 3 are the enhancement.
+
+| Tier | When | What renders |
+|---|---|---|
+| 0 | No `backdrop-filter`, `prefers-reduced-transparency: reduce`, `prefers-contrast: more`, or the in-app "reduce transparency" setting | Solid `--surface` fill, 1px `--line` border, e2 shadow, no blur, no refraction. Looks like a normal card, which is fine. |
+| 1 | Every engine (the default) | Blur 2px, saturate 180%, tint 0.62, specular rim, inner shadow, hairline. |
+| 2 | Chromium, and only when the surface is in the allow list | Tier 1 plus edge refraction and dispersion. |
+| 3 | Chromium, hovering the session pill | Tier 2 plus the optional turbulence wobble on the specular layer. |
+
+```css
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .yp-glass { background: var(--surface); border: 1px solid var(--line); backdrop-filter: none; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .yp-glass { background: var(--surface); border: 1px solid var(--line); backdrop-filter: none; }
+}
+html.reduce-glass .yp-glass { background: var(--surface); border: 1px solid var(--line); backdrop-filter: none; }
+```
+
+The in-app setting is not optional. Safari and Firefox have no `prefers-reduced-transparency`, so a student on Safari with a vestibular or contrast need has only your toggle. Put it in Settings, under Appearance, labelled "Reduce transparency", and default it on when the media query matches.
+## 5. Dashboard redesign
+
+### 5.1 What it answers
+
+The dashboard answers one question first: what do I do in the next thirty minutes. Totals, streaks and charts come after that, and only where they change a decision.
+
+### 5.2 Layout and surface assignment
+
+- 12 column grid, 1200px max content width, 24px gutters, 24px page padding, 16px on mobile.
+- Desktop (1024px and up): fixed 240px left sidebar, solid `--bg`, with the logo, primary nav, a subject switcher at the bottom and the user menu. A 64px top bar with the page title, global search (opens with Cmd/Ctrl+K), notifications and avatar. **The top bar is solid, not glass**, because the logo lives in the chrome and section 2.5 forbids the wordmark on a moving backdrop.
+- Tablet (768 to 1023): sidebar collapses to 64px icons with tooltips, top bar unchanged.
+- Mobile (below 768): no sidebar, solid 56px header with the small-size wordmark, and a 56px bottom tab bar with five items (Home, Papers, Practice, Progress, More). **The tab bar is the one glass surface in the default mobile layout**, with safe-area padding, and it is the only place glass appears until a sheet opens.
+- The floating session pill (section 5.4) is glass, appears only while the Today panel is on screen, and sits 16px above the tab bar.
+
+That is the whole glass budget on a phone: one tab bar, one pill, and one sheet at a time. Three surfaces, as section 4.10 requires.
+
+### 5.3 Above the fold, in this order
+
+1. Exam countdown strip, only when an exam date exists: subject, code, paper, date, days remaining, as one 14px line on a bordered strip. No card, no glass, so it does not compete with the panel below.
+2. Today panel, the hero, two thirds width, one card. Three task rows maximum, drawn from spaced-repetition cards that are due and the planner. Each row: subject code, topic, the reason ("due today", "8 cards", "you stopped at Q4"), an estimate in minutes, and one primary button that starts a 25 minute session. When nothing is due: "Nothing due today. Pick a paper to keep it honest." with one secondary action. Never pad this panel with filler tasks.
+3. Right rail, one third width: next three exams (date, subject, paper), then Continue, the last two activities, each resumable in one click.
+4. Below the fold: subject grid, one card per subject. Card contents: subject name, syllabus code, syllabus-year chip ("2026-2028"), a mastery ring computed only from logged marks, papers done out of papers indexed, and two links, the official past-paper page and the syllabus PDF.
+5. One stat strip, three numbers maximum, each with a label and an explicit period ("Questions answered, this week"). If a number cannot be computed honestly, omit it.
+
+Nothing above the fold animates on load beyond the single page-enter fade in section 3.3. The countdown, the due count and the ring values are correct on the first painted frame.
+
+### 5.4 Components and the states each one owes
+
+Every component ships with these states or it is not done. The notes column is where the real work is.
+
+| Component | States | Notes |
+|---|---|---|
+| `ExamCountdown` | default, today, tomorrow, past, no exam | "Today" and "Tomorrow" are words, not "0 days". Past exams are removed from the strip, not shown as negative. |
+| `TodayPanel` | 3 tasks, 1 task, empty, loading, error, offline | The panel never shows 0 tasks and a spinner at once. Offline shows the cached tasks with a quiet "Last synced 2h ago" line. |
+| `TodayTaskRow` | default, hover, focus, pressed, starting, in progress, complete, overdue | `starting` is the 300ms between the tap and the session screen: the button becomes a spinner in place and the row stays put. |
+| `ContinueCard` | default, no history, resumable | "Resume Q4 of 0625/41" beats "Continue". |
+| `SubjectCard` | default, hover, focus, selected, no marks yet, no papers indexed, syllabus mismatch | `no marks yet` shows an empty ring track with the label "No marks logged", never 0%. |
+| `MasteryRing` | value, no data, updating | `updating` animates `stroke-dashoffset` only. No data shows the track plus a dash in the centre, not a zero. |
+| `StatStrip` | value, no data, loading | Each number carries its period. A number without a period is a guess. |
+| `SidebarNav` | default, hover, active, focus, collapsed | Active is `--brand` text plus a 3px left bar, not a filled pill. |
+| `TopBarSearch` | default, focus, open with results, open with no results, loading | Cmd/Ctrl+K opens it; Esc closes it and returns focus to the trigger. |
+| `NotificationMenu` | closed, open, empty, unread, error | Empty is a sentence, not an illustration. |
+| `EmptyState` | icon, title, one sentence, one action | Never two actions of equal weight. |
+| `Skeleton` | static, shimmer | Shimmer only at motion level 0. Geometry matches the real card exactly. |
+| `Sheet` | closed, opening, open, closing, dragging, dismissed | Drag-to-dismiss tracks the finger 1:1 with a rubber band past 120px, then commits. |
+| `SessionPill` | hidden, visible, entering, pressed | Glass. Appears when the Today panel's primary action scrolls out of view. |
+| `Toast` | entering, visible, exiting, with action | Max one at a time. Never covers the primary action. |
+| `OfflineBanner` | online, offline, syncing, sync failed | A strip, not a modal. It never blocks reading. |
+
+### 5.5 Empty, loading, error, partial
+
+- First run: the subject picker from the official Cambridge IGCSE subject list, searchable by name or code. Not a blank dashboard, not a tour.
+- After the first subject: Today panel with a single task, "Set your exam dates".
+- Loading: skeleton blocks with the exact geometry of the real cards, heights reserved so nothing shifts. No spinners inside cards. The skeleton is `--surface` with a `--line` border, and it shimmers only at motion level 0.
+- Error: the panel says what failed and offers retry. The rest of the page still renders. One failing panel never takes the page down with it; wrap each panel in its own error boundary.
+- Partial data is a state, not an error: "3 of 4 subjects loaded" is better than a spinner over the whole grid.
+
+### 5.6 Mobile
+
+Single column, cards full width with 16px margins, countdown strip becomes two lines, the Today panel's primary button becomes the floating glass pill within 8px of the viewport bottom while that panel is on screen. The subject grid becomes a two-column compact tile. No horizontal scroll at 360px.
+
+- Safe areas: `padding-bottom: max(16px, env(safe-area-inset-bottom))` on the tab bar, and the pill sits above it.
+- The pill must not cover the last task row: reserve its height with `scroll-padding-bottom` on the scroller.
+- iOS Safari's dynamic viewport: size full-height containers with `100dvh`, never `100vh`.
+
+### 5.7 Edge cases the agent must handle
+
+These are the ones that make a real app feel finished. Handle every one, and note in your report which you could not.
+
+- A subject name of 48 characters, and a syllabus code that wraps at 320px.
+- Twelve subjects: the grid needs a defined "more" behaviour, not an endless scroll.
+- Exam is today, tomorrow, and in 3 days. Three different strings, all calm.
+- Two exams on the same date in the same session: the countdown strip says so.
+- No exam dates set at all: the strip is absent, not empty.
+- The student's device clock is wrong by days: countdowns compute from a server timestamp where available, and say "as of <time>" if the difference is over an hour.
+- Timezone: the exam date is the student's local date; a student in Riyadh sitting a Cambridge paper still counts down to their own morning.
+- Offline with a queued review: the row completes locally, the count updates, and a "will sync" marker sits on the row until it does.
+- A dead past-paper link: the row still renders, with "Link unavailable, report it" replacing the button.
+- 200% browser zoom: the two-thirds / one-third split collapses to one column below 720px effective width.
+- RTL (Arabic): mirrored layout, logical properties throughout, Latin numerals preserved, chevrons flipped, the progress ring's direction reversed.
+- Reduced motion, reduced transparency, and forced colours (`forced-colors: active`): all three must leave a complete interface.
+- A 320px viewport (iPhone SE in landscape at zoom): still no horizontal scroll.
+
+### 5.8 Remove
+
+Gradient hero banners, "Welcome back, {name}" headlines, decorative blob or wave illustrations, emoji, duplicate stat cards, AI badges on everything, confetti, auto-playing carousels, any card that exists only to fill a grid cell, glass on content cards, count-up numbers, parallax, and any animation whose absence a student would not notice.
+
+## 6. Design rules and anti-patterns
+
+### 6.1 Interface
+
+- No card soup. Six cards maximum in the first viewport, and every card answers a question the student actually asked.
+- No fake progress. A ring, bar or streak may only be drawn from logged events. If the data is not there, show the empty state, not 0% and not a placeholder ring.
+- No streak shaming. A broken streak reads "Last studied 3 days ago", in neutral ink, never red, never with a sad face, never "you lost it".
+- No dark patterns. No "3 students are studying now", no fake scarcity, no pre-ticked upgrades, no countdown on an offer.
+- Icons: one set, Lucide, 20px, 1.5px stroke. Never emoji as an icon.
+- Colour never carries meaning alone. Every state has an icon or a word.
+- Numbers carry units and tabular figures: "62%", not "62".
+- Touch targets 44x44px minimum. Destructive actions get undo, not a confirm dialog.
+- Keyboard: logical tab order, visible focus, Esc closes sheets, arrow keys move between subject cards.
+- Contrast: body text at least 4.5:1, large text and UI edges at least 3:1, checked in both themes and on every glass surface over its worst backdrop.
+- Every list that can be long needs a defined empty state and a defined "more than 50" behaviour.
+- One idea per row. If a row needs a second line to explain itself, the row is doing two jobs.
+
+### 6.2 Motion
+
+- No entrance animation on content above the fold beyond the single page-enter fade. Staggered card entrances on load are a demo, not a product.
+- No looping motion anywhere: no breathing gradients, no pulsing dots, no marquees, no idle animations on empty states.
+- No motion that repeats a state change the student just made. If the row already moved, the badge does not also bounce.
+- No spring on anything larger than a sheet. Overshoot on a full-width surface reads as instability.
+- No animation longer than 560ms, and nothing over 320ms on a path the student takes repeatedly.
+- No animation that a student can trigger accidentally into a loop by holding a key.
+- Never animate a property you cannot also explain in one sentence to the person who has to maintain it.
+
+### 6.3 Glass
+
+- No glass on a surface that carries more than two lines of reading text.
+- No glass over an animation, a video, or a chart that is drawing.
+- No glass on two stacked layers.
+- No white 1px border pretending to be a rim. The rim is a gradient, and the edge is a separate hairline.
+- No refraction without dispersion. A bent edge with no chromatic fringe reads as a rendering bug, not as glass.
+- No dispersion without the sRGB interpolation flag and a data-URL map. Both failures are silent.
+- No glass used to make an empty page look designed. If nothing scrolls under it, the glass is decoration and the surface should be solid.
+
+### 6.4 Accessibility
+
+- Every interactive element is reachable and operable by keyboard, with a visible ring at `--dur-0`.
+- Every state change that matters is announced: use `aria-live="polite"` for the due count and the timer, and never for the whole panel.
+- The task row's completion is announced once, not twice (the checkbox state plus a redundant live region is a classic double-announcement bug).
+- Motion and transparency both have a user setting, not only a media query.
+- `prefers-contrast: more` and `forced-colors: active` both produce a complete interface: borders become solid, glass becomes opaque, and no information is carried by a shadow alone.
+- No text in an image. No placeholder as a label.
+
+## 7. Non-AI features
+
+Rules for every link in this section: it was fetched and loads as described. Link out with `target="_blank"` and `rel="noopener noreferrer"`, store URLs in the database rather than in components, show the destination domain beside the link, and run a nightly HEAD check that flags dead links.
+
+Legal constraint, read this before you write any ingestion code. Cambridge's published position is that they do not give permission to publish past examination papers on any website or school intranet (https://help.cambridgeinternational.org/hc/en-gb/articles/203544371-Can-I-reproduce-Cambridge-past-examination-papers-on-the-school-s-website-my-website). So y-Paper indexes and deep-links, and never mirrors, proxies, re-hosts or re-brands Cambridge material. A paper a student downloads may be cached on their device for personal offline use; it must not be served from your origin. Treat any scraping that copies PDFs into your storage as out of scope until a lawyer has reviewed it.
+
+### 7.0 The premium standard
+
+"Premium" is not a mood, a colour or a shadow. In this codebase it means twelve things, and every feature in this section is judged against them. Where a feature below says "premium details", it means these, applied to that feature.
+
+1. Every interactive surface has the five states from section 2.2 and the focus ring from 2.2. A control with four states is unfinished.
+2. Every list has four states: empty, loading, error and dense. The dense state is the one that gets designed last and breaks first, so design it first.
+3. Every number carries a period and a sample size ("last 30 days, 4 papers") or it is not shown. A number without a denominator is decoration.
+4. Every destructive action has an undo that lives for 8 seconds in place, in the same view, not in a modal and not in a toast that covers the thing it undid.
+5. Every screen is operable by keyboard in DOM order, with visible focus at every stop, and nothing is reachable only by hover.
+6. Every action acknowledges input within 100ms. Local writes are optimistic. A read that takes over 200ms shows a skeleton with the real layout, never a spinner in the middle of nothing.
+7. Nothing on the critical path fetches twice. One request per screen, one cache entry per entity, and the cache is the source for the next screen.
+8. Every string is written, not generated. Sentence case, no exclamation marks, no "Oops", no "Successfully!", no emoji in interface copy.
+9. Every feature does what it can offline and says plainly what it cannot. "This needs a connection" is a state, not an error.
+10. Every screen prints. No dark backgrounds, no hover-only content, no table that clips at A4.
+11. Every screen survives 320px, 200% zoom, `forced-colors: active`, and a phone in direct sun.
+12. Nothing is added that the student did not ask for and cannot dismiss. No tour, no coach mark, no "what's new" modal, no badge on a nav item for anything other than a real count.
+
+Three tests to run on each feature before you call it done:
+
+- **The 3am test.** The night before Paper 4, a panicking student opens the app. Can they reach that paper's mark scheme in two taps, with the screen readable at 30% brightness? If it takes three, the feature is not finished.
+- **The bus test.** On a slow connection with one bar, does the screen still answer the question it was opened for, from cache, in under a second?
+- **The refund test.** Would a student who paid for this feel it was worth the money, or merely acceptable? "Acceptable" is the standard for free.
+
+Do not describe any feature below as done until it passes all three. In your report, say which of the twelve rules any feature does not meet and why.
+
+
+### 7.1 Past papers and mark schemes
+
+Why: it is the single reason students open an IGCSE app, and it is where third-party sites win.
+
+Verified sources:
+
+- Physics 0625 past papers, official: https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-igcse-physics-0625/past-papers/ . Loads, and carries a subset: June 2024 question papers and mark schemes for Papers 11, 21, 31, 41, 51 and 61, the June 2024 examiner report, and the 2023 specimen set. The page states the wider range sits behind the School Support Hub, so the official site is not an archive.
+- English First Language 0500, same shape: https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-igcse-english-first-language-0500/past-papers/
+- PapaCambridge subject folder: https://pastpapers.papacambridge.com/papers/igcse/igcse-physics-0625 . Loads, with session folders from 2026-May-June back to 2015 and a Topical Past Papers folder.
+- PapaCambridge IGCSE index, all subjects by code: https://pastpapers.papacambridge.com/papers/igcse/igcse
+- Save My Exams: https://www.savemyexams.com/igcse/past-papers/ . Loads, subjects listed with a board split (Cambridge CIE, Edexcel).
+- Dynamic Papers: https://www.dynamicpapers.com/ . Loads, Cambridge, Edexcel, AQA, OCR, newest first, with session counts (May/June 2026: 2,603 papers) and topical practice.
+- XtremePapers: https://www.xtremepapers.com/ . Loads, long-running free archive.
+- Pearson Edexcel past papers: https://qualifications.pearson.com/en/support/support-topics/exams/past-papers.html . Loads; free to students, but the most recent 12 months are teacher-only.
+- Pearson Edexcel International GCSE Mathematics A (4MA1): https://qualifications.pearson.com/en/qualifications/edexcel-international-gcses/international-gcse-mathematics-a-2016.html . Loads, with the specification PDF.
+
+Build:
+
+1. Tables: `subjects` (code, name, board, exam_years[]), `papers` (subject_code, session, year, component, kind[qp|ms|er|in|specimen], source_host, url, duration_minutes, marks).
+2. Seed `papers` by indexing those pages once into a JSON file committed to the repo, with `source_host` recorded. Refresh with a job that only re-checks URLs, never re-copies documents.
+3. UI: subject, then session accordion, then component rows, each with Question paper and Mark scheme buttons that open in a new tab, and an "I did this" button that writes a row to `paper_attempts`.
+4. Show the source host and a "opens on another site" cue on every outbound paper link.
+
+### 7.2 Syllabus pages
+
+Why: it is the only place the current syllabus version and its learning objectives live, and it is what makes the app trustworthy rather than a mirror.
+
+Source: https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-igcse-physics-0625/ . Loads; lists syllabus PDFs by exam year (2023-2025, 2026-2028, 2029), syllabus updates, and grade descriptions.
+
+Build: `syllabus_versions` (subject_code, exam_years, pdf_url, effective_from). Every paper row carries the syllabus years it belongs to, and the paper UI warns "This paper is from the 2023-2025 syllabus" when it differs from the student's exam year. That warning is the feature; the mirrors do not tell students this.
+
+### 7.3 Grade boundaries and the grade calculator
+
+Why: "what do I need for an A*" is the second most common question in an IGCSE group chat.
+
+Sources: index https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-upper-secondary/cambridge-igcse/grade-threshold-tables/ (loads, series back to March 2022) and a series page, https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-upper-secondary/cambridge-igcse/grade-threshold-tables/june-2026/ (loads, one PDF per subject, Physics 0625 among them).
+
+Build: `thresholds` (subject_code, series, component, max_mark, grade, threshold). There is no API. Parse the per-series PDFs once with a server-side script, have a human spot-check ten subjects, store the parsed rows, and never parse at request time. Calculator: sum weighted component marks, then pick the highest grade whose threshold is met, show the working, and state that A* is derived from the A and B thresholds because Cambridge does not set A* at component level.
+
+### 7.4 Exam timetables and countdowns
+
+Why: the countdown strip is what turns a study app into a daily habit.
+
+Sources: https://www.cambridgeinternational.org/exam-administration/cambridge-exams-officers-guide/phase-1-preparation/timetabling-exams/exam-timetables/ loads; six administrative zones, with June 2027 and November 2026 timetables published. A timetable PDF that loads: https://www.cambridgeinternational.org/Images/766278-june-2027-zone-1-timetable.pdf (Zone 1, weekly views from 26 April 2027, IGCSE and AS/A Level sections). Zone lookup: https://www.cambridgeinternational.org/exam-administration/cambridge-exams-officers-guide/phase-1-preparation/timetabling-exams/administrative-zone/ . Results dates: https://www.cambridgeinternational.org/exam-administration/results/ loads, and states IGCSE and O Level results for the November 2026 series are released 14 January 2027 at 06:00 GMT/UTC+1.
+
+Build: ask the student their zone once, with a link to the lookup, and store it. Never infer it. Seed `timetable_entries` (series, zone, date, session[AM|PM], subject_code, component, duration_minutes) by parsing one PDF per zone per series. Then: personal timetable as the intersection with the student's subjects, clash detection for same date and session, a per-paper countdown, and an `.ics` export.
+
+### 7.5 Question bank
+
+Why: topical practice beats whole papers for revision, and it is what PapaCambridge and Dynamic Papers charge for.
+
+Source: the topical folders you already index (PapaCambridge "Topical Past Papers" per subject; Dynamic Papers topical practice). No free official per-question API exists.
+
+Build: `questions` (id, subject_code, topic_id, paper_ref, question_number, marks, page_ref), `topics` (subject_code, syllabus_objective_id, name). Start with one subject you can hand-verify end to end, ship the topic filter for that subject only, and add subjects one at a time. Never imply coverage you do not have; show "12 questions indexed" rather than "all past-paper questions".
+
+### 7.6 Spaced repetition
+
+Why: it is the only feature that makes the dashboard say something true about today.
+
+Source: `ts-fsrs`, MIT licensed, a TypeScript implementation of the FSRS scheduler: https://github.com/open-spaced-repetition/ts-fsrs (loads).
+
+Build: `cards` (id, user_id, subject_code, topic_id, front, back, state) and `reviews` (card_id, rating 1-4, reviewed_at, elapsed_days, scheduled_days). Run the scheduler on the client, write reviews to IndexedDB first and sync when online. The due count feeds the Today panel and nothing else fakes it.
+
+### 7.7 Timed paper mode
+
+Why: students practise papers with a phone timer today, badly.
+
+Build: `papers.duration_minutes` from the official front cover, seeded per component (for example, 0625 Paper 4 is 1 hour 15 minutes; put the real value in the seed data rather than computing it). Screen: question list, one timer, pause disabled, a 5 minute warning, auto-submit at zero, then a mark-entry screen for total and per-question marks. No AI marking. Persist `paper_attempts` (paper_id, marks_scored, marks_available, duration_seconds, completed_at).
+
+The timer face is `display-2` serif with tabular figures, and it is the one place in the app where a number may tick. It updates on the second, from a start timestamp, never by accumulating an interval.
+
+### 7.8 Progress tracking
+
+Why: the mastery ring and the predicted grade are the payoff of every other feature.
+
+Build: compute from `paper_attempts` and `topic_marks`. Per-subject mastery is recent weighted accuracy, predicted grade is mastery mapped through `thresholds`. Label every period ("last 30 days"), show sample size ("4 papers"), and hide the predicted grade below a sample threshold instead of guessing.
+
+### 7.9 Offline support
+
+Why: students study on the metro and in exam halls with no signal.
+
+Build: a PWA with a service worker for the app shell (https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API, loads), IndexedDB through Dexie for cards, reviews, attempts, bookmarks and cached papers (https://dexie.org/, loads), and background sync for queued writes. Papers a student explicitly saves are stored as blobs in IndexedDB and rendered with PDF.js (https://mozilla.github.io/pdf.js/, loads), so the file never comes from your origin. Show storage used and a "clear downloads" action.
+
+Offline is a visual state too: the offline banner is glass at tier 1, never tier 2, because it sits over content that changes as the student scrolls.
+
+### 7.10 Bookmarks and mistake log
+
+Why: the mistake log is the highest-value thing a student can build for themselves, and it needs no model.
+
+Build: `bookmarks` (user_id, kind[paper|question|note], ref, created_at) and `mistakes` (question_ref, my_answer, mark_scheme_point, why_wrong, topic_id, created_at). A plain form: topic picker, one line of what went wrong, and a review queue that resurfaces each mistake through the spaced-repetition scheduler.
+
+### 7.11 Small neighbours worth adding
+
+- Command-words glossary, linked from the official list at https://www.cambridgeinternational.org/exam-administration/what-to-expect-on-exams-day/command-words/ (loads; definitions for analyse, assess, calculate and the rest). Link to it rather than copying the list wholesale.
+- Syllabus checklist per subject, built from the learning objectives in the syllabus PDF.
+- Formula sheet viewer per subject, one PDF, cached offline.
+- Planner that back-plans from the exam dates into weekly targets.
+- Global search over bookmarks, mistakes and notes.
+- Arabic interface with real RTL support: `dir="rtl"`, logical CSS properties, mirrored chevrons, Latin numerals preserved.
+- Print-friendly worksheet export for the mistake log and the checklist.
+- Accessibility options: three text sizes, a dyslexia-friendly font toggle, reduced motion (three levels), reduce transparency.
+
+### 7.12 Syllabus checklist per subject
+
+**What it does.** Turns the syllabus PDF's subject content into a checklist a student ticks: topic, sub-topic, objective, and a three-level confidence (shaky / okay / solid) rather than a binary tick. It is the only honest way to show coverage, because coverage is the student's claim, not yours.
+
+**Why.** Students revise from a table of contents they cannot find and cannot remember. A checklist is the cheapest feature in the app and the one that makes the dashboard's "next task" real rather than arbitrary.
+
+**Data source.** The syllabus PDF for the code, from `syllabus_pdf` in the seed file. Every code in the attached CSV has one, verified to load.
+
+**Build.**
+
+1. `syllabus_topics` (subject_code, syllabus_years, section_no, section_title, order), `syllabus_objectives` (id, subject_code, section_no, objective_no, text, order). Parse once, server-side, from the syllabus PDF; store the parse, never parse at request time.
+2. Seed the parse for the six subjects that matter most to launch (Physics 0625, Chemistry 0620, Biology 0610, Mathematics 0580, English First Language 0500, Computer Science 0478) and hand-check each against the PDF. Do not ship a parsed subject you have not opened and compared.
+3. `objective_state` (user_id, objective_id, confidence[0|1|2], updated_at). Three states, keyboard shortcuts 1, 2, 3 on the focused row.
+4. Subject page shows sections as an accordion with a per-section progress bar computed from confidence, not from ticks, and a "shaky" filter that lists only the objectives marked 0.
+
+**Premium details.** The checklist prints to A4 with checkboxes, so a student can carry it. The section header shows "14 of 22 solid" in tabular figures. Long-press a row to add a note, and the note appears in the mistake log. Import a teacher's ticked list is out of scope; do not build it.
+
+### 7.13 The weekly planner
+
+**What it does.** Back-plans from the student's exam dates into weekly targets, then into the Today panel's single task. It is the feature that makes the product a planner rather than a library.
+
+**Why.** The dashboard has to answer "what do I study next" from something real. Exam dates plus remaining objectives plus the student's stated minutes per day is enough to answer it without a model.
+
+**Data source.** `timetable_entries` (section 7.4) for dates, `objective_state` (7.12) for what is left, and the student's own `minutes_per_day` from onboarding (section 12).
+
+**Build.**
+
+1. `plan_weeks` (user_id, subject_code, week_start, target_minutes, target_objectives). Regenerate the current and next week whenever an exam date, a subject, or a confidence changes; never regenerate history.
+2. Allocation rule, written down and shown in the UI: sort objectives by (exam date ascending, confidence ascending, last reviewed ascending); fill each week to `minutes_per_day * 7 * 0.6`, leaving 40% unallocated as slack for the weeks that go wrong.
+3. The Today panel takes the first unallocated objective for the nearest exam and shows it with the time cost, the reason ("Paper 4 in 19 days, 6 objectives left") and a start button.
+4. If the plan cannot fit the remaining work before the exam, say so once, in a plain sentence with the shortfall in hours, and offer to raise minutes per day. Never silently compress.
+
+**Premium details.** The planner is a printed page: one week per A4 sheet, 12 rows, no colour, works in black and white. Drag to move a session (FLIP per 3.3), keyboard move with arrow keys, and an undo. Weeks in the past are read-only and show what actually happened, not what was planned.
+
+### 7.14 The study timer and session log
+
+**What it does.** A session timer in the paper aesthetic: 25, 45 or 90 minutes, a serif face, tabular figures, one pause. It logs the session against a subject and an objective.
+
+**Why.** Timed practice is how IGCSE students actually revise, and every log entry makes the next plan more accurate. It is also the cheapest thing in the app to make feel expensive, because it is one number on one surface.
+
+**Build.**
+
+1. `sessions` (id, user_id, subject_code, objective_id, started_at, ended_at, planned_minutes, actual_seconds, completed).
+2. Timer runs from a start timestamp, not an accumulating interval, so it survives a backgrounded tab. `requestAnimationFrame` for the face, `setInterval` never.
+3. The face is `display-2` serif with `font-variant-numeric: tabular-nums`; the ring is `stroke-dashoffset`; `@property` on the sweep only, exactly as section 3.6 specifies. The one place in the app where a number may tick.
+4. On completion, one line: "45 minutes on Waves. Marked solid?" with the three confidence buttons from 7.12. Two taps, then out.
+
+**Premium details.** The timer never makes a sound by default; a single soft chime is opt-in. Leaving the page mid-session asks once and keeps the session. No streak, no flame, no "you're on a roll". The session log is a plain table, one row per session, with a weekly total and nothing else.
+
+### 7.15 Exam-day pack
+
+**What it does.** For each upcoming paper: the date, session (AM/PM), duration, start time from the timetable, what to bring, the centre's arrival instruction field the student fills once, and an `.ics` download. Works offline.
+
+**Why.** Exam mornings are the highest-anxiety, highest-value moment in the year, and every competitor leaves it to a screenshot.
+
+**Data source.** `timetable_entries` parsed from the official timetable PDF for the student's zone (section 7.4), plus the component durations.
+
+**Build.**
+
+1. `exam_day_items` (user_id, entry_id, arrival_time, centre_name, notes), user-entered, never inferred.
+2. A single screen per paper: big date, countdown in days, session, duration, the equipment list for that subject (7.17), and a checklist the student ticks the night before.
+3. `.ics` generated client-side, one event per paper, 30-minute reminder, no location unless the student typed one.
+4. Cached for offline at sign-in and refreshed whenever the timetable is refreshed.
+
+**Premium details.** The screen prints. The countdown uses tabular figures and never animates. If two papers fall in the same session, the clash is stated plainly at the top with the two codes, because that is the thing that ruins a year.
+
+### 7.16 Coursework and practical component planner
+
+**What it does.** For codes whose assessment includes a non-exam component, a separate track with its own deadlines: Art & Design 0400 and 0989 (Component 1 Coursework, Component 2 Externally Set Assignment), Drama 0411 and 0994 (Component 1 Pre-release material, Component 2 Coursework), Design & Technology 0445 and 0979, Agriculture 0600 (Component 2 Practical Coursework), Physical Education 0413 and 0995 (Component 2 Coursework), Global Perspectives 0457 (Component 2 Individual Report, Component 3 Team Project), History 0470 and 0977 (Component 3 Coursework), Geography 0460 and 0976 (Component 3 Coursework), English First Language 0500 and 0990 (Component 3 Coursework Portfolio, Component 4 Speaking and Listening).
+
+**Why.** A third of the catalogue is not exam-only, and every study app treats those students as an edge case.
+
+**Data source.** `components` and `component_codes` in the attached seed file, which come from each syllabus's own contents page.
+
+**Build.**
+
+1. `coursework_tasks` (user_id, subject_code, component, title, due_date, status[not started|drafting|submitted|marked], word_limit, notes).
+2. When a student adds one of those codes in onboarding, the component list appears with the non-exam components pre-created as tasks with empty due dates, and a prompt to set them.
+3. Status changes are optimistic, undoable, and never auto-advance.
+
+**Premium details.** Word count for written coursework with the limit from the syllabus, and a warning at 95%. A "what the examiner is looking for" field the student fills from their teacher, stored verbatim and never generated.
+
+### 7.17 Practical equipment and apparatus
+
+**What it does.** Per science subject, the apparatus and safety list for the practical paper, plus a checklist for the school lab session.
+
+**Why.** Paper 5 and Paper 6 candidates lose marks on apparatus they never handled. It is a page of text that no competitor bothers to make.
+
+**Data source.** The "Practical assessment" section of each science syllabus PDF (0625, 0610, 0620, 0652, 0653, 0654, 0970 to 0973 all have one).
+
+**Build.** One JSON file per subject committed to the repo, hand-extracted from the syllabus, with the page number recorded. Render as a two-column checklist that prints. No database table needed until a second source exists.
+
+### 7.18 Handwritten work capture
+
+**What it does.** The student photographs their handwritten working and attaches it to an attempt or a mistake. The app crops to the page, straightens it, lifts the contrast, and stores it locally.
+
+**Why.** IGCSE answers are handwritten, and a mistake log without the actual working is half a mistake log. This is also the feature that makes "no AI" a strength rather than a gap: the app stores the student's own work, and the mark scheme sits next to it.
+
+**Build.**
+
+1. `work_images` (id, user_id, attempt_id or mistake_id, blob, width, height, created_at). IndexedDB, never uploaded by default.
+2. Capture with `<input type="file" accept="image/*" capture="environment">`, then a canvas pass: grayscale, contrast curve, deskew by up to 8 degrees with a manual slider, crop handles.
+3. Store as WebP at 1600px on the long edge, quality 0.8. Show the storage used.
+4. Upload only if the student taps "back up", and say plainly that it goes to their account and not to any model.
+
+**Premium details.** The crop UI has keyboard nudge (arrow keys, 1px; shift, 10px). The image viewer supports pinch zoom and a "compare" split against the mark scheme page.
+
+### 7.19 Print packs
+
+**What it does.** Four real print outputs: the week plan, the mistake log, the syllabus checklist, and a flashcard sheet (8 cards per A4, cut lines).
+
+**Why.** Revision happens on paper. Print is the cheapest premium signal there is, and it is the one thing a web app can do that a native app usually cannot.
+
+**Build.** One `@media print` stylesheet per output, A4, 12mm margins, black on white, 10pt body, no shadows, no glass, no colour except a single burgundy rule. Page numbers. A header with the student's name field left blank to write in. Test by printing to PDF and reading it, not by trusting the CSS.
+
+### 7.20 Command words and definitions
+
+**What it does.** A glossary of the command words Cambridge uses, each linked to the official page, plus the student's own definitions as spaced-repetition cards.
+
+**Why.** "Evaluate" versus "describe" is worth marks, and students do not know the difference.
+
+**Data source.** Link out to the official command words page cited in 7.11. Do not copy the list wholesale; write one plain-language sentence per word in your own words, and link to the source beside it.
+
+**Build.** A static JSON of ~40 words with your own one-line gloss and the official URL, rendered as a searchable list, with a "make a card" action that pre-fills the front.
+
+### 7.21 Search
+
+**What it does.** One search field, `Cmd/Ctrl+K`, over subjects, objectives, papers, mistakes, notes and bookmarks.
+
+**Why.** Once a student has 200 rows of their own data, search is the difference between a tool and a diary.
+
+**Build.** Client-side index over IndexedDB with a small in-house scorer: exact code match first, then prefix, then token overlap, then fuzzy; cap at 20 results, group by type, and always show the type. Keyboard: arrows, enter, escape. Recent searches are local only.
+
+### 7.22 Data export, import and deletion
+
+**What it does.** Export everything as one JSON file plus a folder of images. Import it back on another device. Delete the account and everything in it, with a real confirmation.
+
+**Why.** Trust. A student who has logged two years of attempts needs to know they can take them away, and it is the cheapest possible answer to "what if this app dies".
+
+**Build.** `GET /export` streams a zip: `data.json` (every table, user-scoped), `images/`, and a `README.txt` that explains the schema. Import validates the schema version and refuses politely rather than half-writing. Deletion runs a hard delete within 30 days, states the date, and sends one confirmation email.
+
+### 7.23 Notifications
+
+**What it does.** One daily nudge at a time the student picks, and one weekly digest. Nothing else.
+
+**Why.** Every study app loses the student by being noisy in week three.
+
+**Build.** Web Push with VAPID, a service worker handler, quiet hours defaulting to 21:30 to 07:00, and a hard cap of one notification per day. The digest says what was done, what is next, and the countdown to the nearest paper, in that order. Unsubscribing is one tap in the notification itself and one in settings.
+
+### 7.24 Arabic interface and RTL
+
+**What it does.** A full Arabic translation with true RTL layout, not a mirrored afterthought.
+
+**Why.** The student base is in Riyadh, Cairo and the Gulf, and every competitor ships English only.
+
+**Build.** `dir="rtl"` on `<html>` when the locale is Arabic; logical properties everywhere (`margin-inline`, `padding-inline`, `inset-inline-start`); mirrored chevrons and progress direction; Latin numerals preserved in codes, marks and dates; the logo never mirrored; the handwriting SVG and the glass rim unaffected. Test every screen at 320px in Arabic, and check that no truncation hides a word that changes the meaning.
+
+### 7.25 Accessibility settings
+
+**What it does.** Three text sizes (100, 115, 130%), a dyslexia-friendly option (letter spacing 0.02em, word spacing 0.12em, line height 1.6, left aligned, never justified), a high-contrast mode that drops the tints, and the reduce-transparency and reduced-motion switches from sections 3 and 4.
+
+**Why.** It is the difference between a product and a demo, and it costs a week.
+
+**Build.** A `settings` object on the user, applied as `data-` attributes on `<html>`, read by CSS, persisted locally before the account exists. Every combination is a supported state: test 130% text with reduced motion and high contrast on the dashboard, the picker, the timed mode and the sheet.
+
+
+## 8. Implementation order and acceptance
+
+Build in this order. Do not start a later step while an earlier one fails its checks.
+
+1. **Tokens and primitives**: colours, state tokens, type scale, spacing, radii, elevation, focus ring, Button, Input, Card, Chip, Skeleton, Sheet. Ship a `/design` route that renders every token and every state.
+2. **Motion tokens and primitives**: the duration and easing tokens, the four springs, the reduced-motion levels, a `/design/motion` route that plays every choreography from section 3.3 next to a level-1 and level-2 version of itself.
+3. **Glass material**: `GlassSurface` component, the SDF map generator with caching, the SVG filter defs, the feature gate, the four-tier fallback, and a `/design/glass` route that shows the surface over a white card, a burgundy card, a chart, and dense text, with a toggle that forces each tier.
+4. **Chrome**: sidebar, top bar, mobile tab bar (glass), logo placement and sizing exactly as section 2.5.
+5. **Dashboard**: countdown strip, Today panel, right rail, subject cards, floating pill, plus empty, loading, error and offline states, then the mobile layout.
+6. **Seed data**: subjects from the official subject list, papers from the indexes, syllabus versions, thresholds, timetable entries for one zone.
+7. **Features** in this order: past-paper library, timed paper mode, mistake log and bookmarks, spaced repetition, progress, offline.
+8. **Onboarding and the subject catalogue** (section 12): load the seed CSV, build the picker once, then the six screens, the subject sheet and the materials rows.
+9. **The premium pass** over everything in section 7: apply the twelve rules and the three tests in 7.0 to each feature, in the order the features were built.
+10. **The landing page** (section 11): the tablet frame, the SVG question, the timeline, the pencil, the highlight, then the rest of the blocks. It comes last because it reuses the picker and the tokens, and because a landing page built before the product is a lie about the product.
+11. **Acceptance pass**, then the self-review in section 9.
+
+### 8.1 Acceptance checklist
+
+Verify every line yourself and report the result of each. "Looks right" is not a result; give the number, the screenshot or the trace.
+
+**Brand and layout**
+
+- No raw hex in components; every colour resolves through a token.
+- Contrast checked on text and UI edges in both themes: body at least 4.5:1, edges at least 3:1.
+- The logo passes its own rules: clear space, minimum size, one instance per screen, small-size variant used where needed, and never on a glass surface.
+- No layout shift on dashboard load; card heights reserved. CLS under 0.05 on the dashboard route.
+- 360px and 320px viewports: no horizontal scroll, tap targets at least 44px.
+- 200% zoom: the layout reflows to one column, nothing clipped.
+
+**Motion**
+
+- Every choreography in 3.3 exists and matches its timing to within 20ms, checked in the DevTools Animations panel, not by eye.
+- No transition animates a layout property. Grep the stylesheets for `transition` and `animation` on `width`, `height`, `top`, `left`, `margin`, `padding`, `font-size`, and prove zero hits.
+- The Today panel's numbers are correct on the first painted frame. Throttle to 4x CPU and confirm no count-up, no ring sweep, no fade on the values.
+- Press feedback lands within one frame: the `--dur-1` state is visible in the first frame after pointerdown in a Performance trace.
+- Focus rings appear with zero delay on every interactive element, verified by keyboard only.
+- Reduced motion at level 1: no transforms, no stagger, no springs, opacity fades at 90ms, all state changes still visible. Record it.
+- Reduced motion at level 2: no transitions at all, and the app is still fully usable. Record it.
+- No animation runs longer than 560ms anywhere.
+- No looping animation exists outside the timer and the loading shimmer (and the shimmer is off at level 1 and 2).
+
+**Glass**
+
+- Every glass surface renders at tier 1 in Safari and Firefox with no refraction and looks finished. Screenshot both.
+- Refraction and dispersion render in Chromium, with the fringe 2 to 4px wide, verified at 1x and 2x DPR.
+- The filter has `color-interpolation-filters="sRGB"`.
+- The displacement map is a data URL, not a `#element` reference and not a cross-origin URL. Prove the map is not tainted by confirming the bend actually appears at the edge.
+- No glass element, and no ancestor of one, animates `opacity`; the sheet fade is done with the scrim. Prove it: open the sheet and confirm the backdrop is still blurred mid-animation.
+- Glass count on screen never exceeds 3, and dispersion never appears on more than 1 surface.
+- Total glass area is under 30% of the viewport at 390px and at 1440px.
+- Scrolling with all glass visible holds at least 50fps on a 4x CPU throttle in a DevTools performance trace, and the refraction is dropped while scrolling.
+- Text on every glass surface clears 4.5:1 over the worst backdrop it can sit over. Screenshot the top bar over a burgundy card.
+- Tier 0 renders a complete, calm, opaque interface, forced by the `reduce-glass` class. Screenshot it.
+- The in-app "Reduce transparency" setting exists and persists.
+
+**Data and links**
+
+- Every outbound link opens in a new tab with `rel="noopener noreferrer"` and shows its domain.
+- No PDF is served from your origin.
+- Empty states exist for: no subjects, no exam dates, nothing due, no attempts, offline, dead link.
+- Every number shown has a period and a sample size, or it is not shown.
+
+**Performance and access**
+
+- Lighthouse on the dashboard route: performance at least 90, accessibility at least 95, on a mobile profile.
+- Keyboard-only pass on the dashboard, the paper library, the timed mode and the sheet, with visible focus throughout.
+- `forced-colors: active` renders a complete interface.
+
+**Landing page, onboarding and catalogue**
+
+The full lists are in 11.10 and 12.8. These are the lines that fail most often; report each one.
+
+- The hero is complete with JavaScript off: question, working and answer readable as text.
+- The hero animation finishes in 5.4 seconds, runs once, stops when the tab is hidden, and never loops.
+- Reduced motion renders the end state, not a slower animation.
+- On a 390px phone the CTA is above the fold and the stage shows the solved state with a Play button.
+- LCP under 2.0s on throttled 4G mobile, JS under 180KB gzipped on the landing route, CLS under 0.02.
+- The landing copy contains no "iPad", no "AI", no "solves", no "trusted by", no testimonial, and no percentage that is not part of the physics answer. Grep for each and paste the zero-hit output.
+- All 105 codes are reachable in the picker and the faculty tab counts add up to 105.
+- 0500 and 0990 are one subject with two variants; 0580, 0607, 0606, 0444 and 0479 are five subjects.
+- Every material link opens the official page in a new tab, shows its domain, and carries a `verified_at` date. One row pointed at a 404 in a test build shows the "checking" state, not a dead link.
+- The onboarding flow completes in under 90 seconds, survives a reload at every step with selections intact, and is operable by keyboard and in Arabic.
+
+## 9. Design review rubric
+
+Grade your own work before you report. Score each criterion 0 to 3. Fix anything below 2 before you continue, and fix the lowest scores first regardless of the total.
+
+| # | Criterion | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|---|
+| 1 | **The three-second answer** | The first screen needs reading to find the next task | The task is there but competes with two other things | The next task is the first thing the eye lands on | The next task is unmistakable, with the reason and the time cost, above the fold on a 390px phone |
+| 2 | **Restraint** | Decoration on every surface | Some decoration that carries no information | Every element earns its place, one or two doubtful ones | Nothing decorative survives, and the interface still looks designed |
+| 3 | **Type** | More than two families, or weights outside the scale | The scale is used loosely, arbitrary sizes | The scale is respected, tabular figures everywhere | Type does work: hierarchy is readable at a glance, no size outside the scale, measure capped |
+| 4 | **Contrast** | Any body text under 4.5:1 | Contrast checked on the page only | Checked everywhere including states | Checked on every surface including glass over its worst backdrop, with numbers reported |
+| 5 | **Motion correctness** | Animations on layout properties, or over 560ms | Correct properties, wrong durations, jank | The scales are used consistently | Every choreography matches the brief, the tap is never delayed, and nothing moves under a reading eye |
+| 6 | **Motion restraint** | Staggered entrances on load, looping decoration | A few gratuitous animations | Only the specified choreographies | Nothing that a student would notice without being asked, and the one elaborate moment lands |
+| 7 | **Reduced motion** | `animation: none` blanket, or nothing | Transforms removed, states now unreadable | Level 1 is calm and complete | All three levels are complete, recorded, and nothing depends on motion to carry meaning |
+| 8 | **Glass physics** | A blurred rectangle called glass | Blur plus a white border | Tint, rim and inner shadow read as a material | Refraction follows the rim, dispersion fringes at 2 to 4px, the middle stays nearly sharp |
+| 9 | **Glass honesty** | Refraction assumed to work everywhere | A `@supports` check that lies | Gated correctly, Safari looks unfinished | Every tier is deliberate, Safari and Firefox look finished, tier 0 is a real design |
+| 10 | **Glass taste** | Glass on cards and content | Glass in a few wrong places | Only chrome and floating layers | The allow list is followed exactly, the surface count is within budget, and the glass is worth the cost |
+| 11 | **Performance** | Scroll janks with glass on | Under 50fps on a mid-range profile | 50fps or better, no layout shift | 60fps on the trace, blur frozen on scroll, CLS under 0.05, Lighthouse 90+ |
+| 12 | **Edge cases** | The happy path only | Some empty states | Every empty, loading and error state | Every case in 5.7 handled, including offline, RTL, 200% zoom and a dead link |
+
+| 13 | **Hero honesty** | The page implies the app solves questions | A claim the product cannot back | Accurate, but the animation reads as a demo | A student watching it understands it is a worked example, and no line of copy overclaims |
+| 14 | **Landing page taste** | Gradient hero, three floating cards | One or two template moves survive | Designed like the product it sells | The page could only belong to this product, and nothing on it is generic |
+| 15 | **Landing performance** | Video hero, LCP over 3s | Heavy JS, layout shift, animation on scroll | LCP under 2.5s, 55fps | LCP under 2.0s, 180KB budget held, 55fps at 4x throttle, CLS under 0.02 |
+| 16 | **Catalogue completeness** | Invented or missing subjects | Codes missing, duplicates shown as separate subjects | 105 codes, grouped, searchable | Every code reachable, near-duplicates grouped, counts add up, source and date shown |
+| 17 | **Onboarding restraint** | Tour, goal ceremony, signup before value | Too many steps, or a step that cannot be skipped | Six screens, skippable, value before the account | Under 90 seconds, resumable, keyboard, Arabic, and nothing lost on a reload |
+| 18 | **Feature depth** | A feature with one state | States but no undo, no period, no sample size | The twelve rules in 7.0 are met | All twelve met, the three tests pass, and the evidence is in the report |
+
+Total: 54. Ship threshold: 45, with no criterion below 2.
+
+Report the table with your scores and one sentence per criterion under 3 explaining why it is not a 3. Do not round up. A rubric you inflate is worse than no rubric, because it hides the one thing the next pass needs to fix.
+
+## 10. Reporting back
+
+Send one message when the work is done, containing:
+
+1. What you changed, file by file.
+2. Screenshots: dashboard at 1440px and 390px, the empty state, an open sheet, and the top bar over a burgundy card (the worst-case glass backdrop).
+3. A Chromium and a Safari screenshot of the same glass surface, side by side, so the tier difference is visible rather than described.
+4. A 10 second screen recording showing: a task row completing, a sheet opening and closing, a tab switch, and a button press.
+5. The same recording at reduced motion level 1.
+6. A DevTools performance trace summary for a 5 second scroll with all glass visible, on a 4x CPU throttle: the frame rate, and the longest frame.
+7. The token table as implemented, including the motion and glass tokens.
+8. Your rubric from section 9, with the scores and the one-sentence notes.
+9. Which seed data you loaded and from which host.
+10. Anything you could not verify and what you did instead.
+11. A recording of the hero animation at 1440px, the same at reduced motion, and the phone fallback, plus the LCP figure from a throttled mobile trace.
+12. The onboarding flow recorded end to end, timed, with a reload in the middle, and the catalogue report: codes loaded, the six searches you ran, the links checked, and the row you pointed at a 404.
+13. Which of the twelve rules in 7.0 each new feature does not meet, and why.
+14. The single decision you want me to make.
+
+Keep it short. No plan, no apology, no summary of this brief.
+
+## 11. The landing page
+
+### 11.1 What the page is for
+
+One job: a student who has never heard of y-Paper should understand, in under eight seconds and without scrolling, that this is the Cambridge IGCSE app that tells them what to study next, and should believe it is better made than anything else they have used for school. One secondary job: get them to start, which on this page means one button.
+
+The bar is the same bar as the dashboard: it should look like a well-made printed study planner that someone cared about. A landing page is where design systems usually collapse into a gradient and three floating cards. Yours will not.
+
+Three rules that override taste on this page:
+
+1. **Nothing on it is invented.** No user counts, no testimonials, no school logos, no star ratings, no "trusted by", no press mentions, no countdown to a fake deadline. If you have a real number, it comes from the database, with its period beside it. If you have none, the page has none. A landing page that lies is the first thing a paying student discovers.
+2. **The hero shows a worked example, not a solved question.** There is no AI in this product. The animation shows a student's hand working through a question with the method written out, which is what the app actually helps them do. Any copy that implies the app solves questions for you is a false claim and it is the one that gets refunded.
+3. **Nothing you did not licence appears on it.** No Cambridge past paper, no Cambridge logo, no Apple product photography, no Apple logo, no "iPad" in the copy. Section 11.3 and 11.4 draw the lines precisely.
+
+### 11.2 The page, top to bottom
+
+Seven blocks. Each has one job, and no block may contain more than three elements. Vertical rhythm: 96px between sections on desktop, 56px on mobile, one `--bg` background throughout, with at most one section on `--surface` to separate the proof block.
+
+1. **Nav.** Solid `--bg`, 72px tall, hairline `--line` bottom border. Logo left, 120px wide, burgundy on blush (section 2.5: this is a solid surface, which is why the wordmark is allowed here). Centre: Subjects, How it works, Pricing. Right: "Sign in" as a tertiary button, "Start free" as the primary. On mobile: logo plus one primary button, nothing else; the menu is a sheet with four rows.
+2. **Hero.** Two columns from 1024px, one column below. Left: eyebrow "Cambridge IGCSE", headline, subhead, one primary CTA plus one text link, and a single line of plain reassurance ("Free to start. No card."). Right: the tablet stage from 11.3. On mobile the stage comes after the CTA, never before it.
+3. **Proof strip.** Three facts, each one sentence, each verifiable from the app's own data, set in `body-sm` on `--surface` with `--line` borders: "105 Cambridge IGCSE syllabuses, with the official papers linked", "Works offline on the metro", "Your mistakes, resurfaced before you forget them". If a fact cannot be verified from the app, cut it.
+4. **How it works.** Three steps, each with a real screenshot of the actual product at 2x, not an illustration: pick your subjects; get one task a day; mark it and move on. Caption each screenshot with what the student is looking at.
+5. **The subjects block.** The catalogue itself, browsable without an account: the five Cambridge curriculum areas as tabs with real counts, and the subject list under them. This is the most persuasive block on the page for a student who is checking whether their subject exists, so it is interactive, not a screenshot.
+6. **The worked example explained.** One short paragraph and three lines: what the animation showed, why the working is written out by hand, and where the mark scheme sits in the app. This is where you say, in plain words, that the app does not do the question for you.
+7. **Pricing and footer.** One pricing card, or two if there is a school plan. The real price, the real currency, what is free forever, and what happens at the end of a trial. Footer: four columns, the Cambridge disclaimer, and nothing else.
+
+Copy. Use this, or improve it without making it longer:
+
+- Headline, 5 words, `display-1` at 64px desktop and 36px mobile: **"Know what to study next."**
+- Subhead, 20 words, `body-lg`, `--ink-3`: **"y-Paper turns the Cambridge IGCSE syllabus into one clear task at a time, with the official papers a tap away."**
+- Primary CTA: **"Start free"**. Secondary: **"See how it works"**, anchored to block 4.
+- Under the CTA, `caption` in `--ink-3`: **"Free to start. No card."** Use this only if it is true.
+
+### 11.3 The tablet stage, and where the Apple line is
+
+The hero shows a tablet with the app on it. Build the frame yourself. Do not use a photograph of a device, an Apple logo, Apple product imagery, or the words "iPad", "iPhone" or "iPad Pro" anywhere in the copy.
+
+Where the line is, and why: Apple's trademark and copyright guidelines (https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html, fetched and read on 9 December 2026) say that only Apple and its authorised resellers and licensees may use the Apple logo in advertising and promotional materials, that Apple-owned graphic symbols and images may not appear in promotional material without an express written licence, and that a third party may not imitate Apple's distinctive packaging, website design, logos or typefaces. A device frame you draw, containing your own interface, uses none of that. A stock photo of an iPad, a mockup template sold as "iPad Pro mockup", or the word iPad in the headline does. The second is the one that gets a takedown, and the third reads as a claim of endorsement you do not have.
+
+Frame specification:
+
+- Outer: `border-radius: 22px`, `padding: 14px` (the bezel), background `--brand-pressed` at 96%, `box-shadow: var(--e4)`. No gradient, no highlight, no reflection, no camera notch, no buttons on the edge, no brand mark anywhere.
+- Inner screen: `border-radius: 12px`, `overflow: hidden`, background `--bg`, aspect ratio 4:3, `width: clamp(280px, 34vw, 520px)`.
+- The screen contains real DOM, at a 1024x768 layout scaled with `transform: scale()`, so text stays crisp at any DPR and the animation inside it is the real thing. Never a screenshot: a screenshot cannot animate, cannot be translated, and goes stale the first time you change a token.
+- On mobile (below 768px): the frame loses its shadow, the bezel drops to 10px, the width becomes 100% with 16px page padding, and the stage moves below the CTA.
+
+### 11.4 The question, and why it is not a Cambridge paper
+
+The question is written for y-Paper, in the style of a Cambridge IGCSE Physics 0625 Paper 4 question. It is not taken from any past paper, and no past paper, mark scheme, examiner report or screenshot of one appears anywhere on this page or in any marketing material.
+
+The reason is not caution, it is Cambridge's own published position: they state that they are unable to give permission to publish past examination papers on any website or school intranet (https://help.cambridgeinternational.org/hc/en-gb/articles/203544371-Can-I-reproduce-Cambridge-past-examination-papers-on-the-school-s-website-my-website, fetched 9 December 2026). Marketing is publication. A hero animation of a real June 2024 question is the same act as hosting the PDF, with better production values.
+
+Write the question exactly like this, and do not change the numbers without recomputing every line of the working:
+
+> **4** A student connects a 12 V battery, a 4.0 Ω resistor and an 8.0 Ω resistor in series. An ammeter is connected in the circuit and a voltmeter is connected across the 8.0 Ω resistor.
+>
+> (a) Calculate the total resistance of the two resistors. [1]
+> (b) Calculate the current in the circuit. [2]
+> (c) Calculate the potential difference across the 8.0 Ω resistor. [2]
+
+Diagram: inline SVG, 320x180, drawn in `--ink` hairlines at 1.5px with `--brand` for the battery plates: a rectangular loop, battery on the left with the long plate positive, two resistor boxes labelled 4.0 Ω and 8.0 Ω, an ammeter circle with A on the top wire, a voltmeter circle with V connected in parallel across the 8.0 Ω resistor. No clip art, no shadows, no 3D.
+
+The working, which is what the animation writes:
+
+1. `R = R₁ + R₂ = 4.0 + 8.0 = 12 Ω`
+2. `I = V / R = 12 / 12 = 1.0 A`
+3. `V = I × R₂ = 1.0 × 8.0 = 8.0 V`
+
+All three are correct: 4.0 + 8.0 = 12 Ω, 12 V across 12 Ω is 1.0 A, and 1.0 A through 8.0 Ω is 8.0 V. Units on every answer, two significant figures, and the mark allocation shown in the margin in `caption` size so the hero reads as an exam question rather than a diagram.
+
+### 11.5 The animation, built rather than described
+
+The sequence runs once, when the stage is at least 50% visible, and it never loops. It is driven by the Web Animations API with a single `Animation` timeline you can pause, finish and replay, not by a chain of `setTimeout` calls.
+
+Durations below are targets for a 1024x768 stage. Stroke durations are computed from path length at a constant 900 px/s (duration = length / 900 × 1000 ms), not hardcoded per line, so the hand moves at one speed however the copy changes.
+
+| t (ms) | What happens | Property, easing |
+|---|---|---|
+| 0 | Question, diagram and mark allocations are fully rendered. Nothing animates in. | none |
+| 0 to 400 | Hold. The student's eye lands on the question. | none |
+| 400 | Pencil fades in at the start of line 1 | `opacity` 0 to 1, 120ms, `--ease-out` |
+| 520 | Line 1 strokes: `R = R₁ + R₂` | `stroke-dashoffset`, length/900, `cubic-bezier(.4,.05,.55,.95)` |
+| 1140 | 120ms gap, pencil lifts 6px and drops | `transform`, 120ms |
+| 1260 | Line 1 continues: `= 4.0 + 8.0 = 12 Ω` | same rule |
+| 2040 | 120ms gap | |
+| 2160 | Line 2: `I = V / R = 12 / 12` | same rule |
+| 2860 | 100ms gap | |
+| 2960 | `= 1.0 A`, and the unit is written 40ms after the digit | same rule |
+| 3380 | 120ms gap | |
+| 3500 | Line 3: `V = I × R₂ = 1.0 × 8.0` | same rule |
+| 4200 | 100ms gap | |
+| 4300 | `= 8.0 V` | same rule |
+| 4680 | Pencil lifts and moves to the end of line 3 | `transform` 180ms, `--ease-out` |
+| 4880 | The highlight sweeps across `8.0 V` | `stroke-dashoffset`, 240ms, `cubic-bezier(.4,.05,.55,.95)` |
+| 5120 | The answer box draws around `8.0 V` | `transform: scaleX(0)` to 1, 180ms, `--ease-out` |
+| 5300 | Pencil fades out | `opacity` 120ms |
+| 5400 | Done. A "Replay" text button fades in. | `opacity` 180ms |
+
+Total: 5.4 seconds, plus the 400ms lead-in. Under the 6 second ceiling, because a hero that holds attention longer than that is a hero people scroll past.
+
+The ink. Three options, ranked. Take the first that your build can produce:
+
+1. **Real path data.** Render each working line in a handwriting face at build time and export it to SVG paths (Inkscape, or `opentype.js` in a build script), one path per line, `fill: none`, `stroke: var(--brand)`, `stroke-width: 2.4`, `stroke-linecap: round`, `stroke-linejoin: round`. Then `stroke-dasharray: L; stroke-dashoffset: L`, animate to 0. This is the only method that looks like writing, because it is writing.
+2. **A variable handwriting font with a clip reveal.** Set the text in the font, wrap it in a mask that grows left to right. Cheaper, and it reads as a wipe rather than a pen. Use only if option 1 is impossible.
+3. **Canvas text with `fillText` and a moving clip.** Last resort, and it will not survive a resize.
+
+The font, if you use one at all: a handwriting face whose licence permits embedding (SIL Open Font License), for example Caveat or Kalam, self-hosted as a subsetted `woff2` in the repo. Never loaded from a font CDN, never a script face that is not licensed for web use, and never the same face as the logo, which is artwork and is not type (section 2.5).
+
+The pencil. One SVG pencil, drawn to match the brand: burgundy body, blush eraser, a 1px `--ink` outline, 18px wide by 96px tall, tip at the bottom. It follows the same path as the stroke with the same duration and the same easing, using `offset-path: path("...")`, `offset-distance: 0%` to `100%`, and `offset-rotate: auto` so the tip points along the direction of travel. Because path and timing are shared, the tip tracks the ink exactly; if they drift, the bug is in the easing, not the pencil. Feature-detect with `@supports (offset-path: path("M0 0 L1 1"))`; where it fails, sample `path.getPointAtLength()` on `requestAnimationFrame` with the same easing function and set `transform: translate() rotate()`. The pencil is `aria-hidden` and has no shadow.
+
+The highlight. One path drawn along the baseline of `8.0 V`, `stroke: #F9C9CF`, `stroke-width: 14`, `stroke-linecap: round`, `opacity: 0.85`, `mix-blend-mode: multiply`, drawn in 240ms after the last stroke lands. Multiply keeps the burgundy ink readable through it: burgundy on `#F9C9CF` measures 9.47:1, so the highlighted answer is still well above 4.5:1. Do not use a highlighter yellow, do not use `screen`, and do not animate the opacity of the whole line to fake it.
+
+### 11.6 What it must not be, and the fallbacks
+
+**Not a video.** A video cannot be resized without blurring, cannot be translated, cannot be read by a screen reader, cannot be paused by the browser's own reduced-motion setting, cannot be recoloured when a token changes, weighs 3 to 8 MB, and shows a fake device at a fixed DPR. Every one of those is a reason the animation is DOM and SVG.
+
+**Accessibility.** The question, the working and the answers exist as real text in the DOM at all times. The animated SVG is `aria-hidden="true"`; the readable version sits in a visually hidden block with the same content. A `<details><summary>Show the working</summary>` element under the stage holds the three lines as plain text, so the page is complete with JavaScript disabled. The Replay control is a real `<button>` with a focus ring from section 2.2.
+
+**Reduced motion.** When `prefers-reduced-motion: reduce` is set, do not slow the sequence down and do not run it: render the end state. All three lines written, the highlight in place, the answer box drawn, no pencil, no Replay button. That is the whole animation replaced by its final frame, which is what reduced motion means everywhere else in this brief.
+
+**Phone.** Below 768px the stage renders the solved state immediately, with a "Play" button on the frame. A 5.4 second animation above the fold on a phone pushes the CTA below the fold, costs battery, and gets scrolled past. The phone gets the result; the desktop gets the performance.
+
+**Pause when it cannot be seen.** Stop the timeline on `visibilitychange` and when the stage leaves the viewport, and resume from where it stopped. A hero that keeps animating in a background tab is a battery complaint.
+
+### 11.7 The performance budget for the stage
+
+- Only `transform`, `opacity` and `stroke-dashoffset` animate. Nothing in the stage touches `width`, `height`, `top`, `left`, `filter` or `box-shadow`.
+- No `backdrop-filter` anywhere in the hero, including the frame. The glass material (section 4) does not belong on the landing page at all: it costs a backdrop read on the first screen of the site, which is the worst place on the site to spend it.
+- The tablet shadow is a static `box-shadow`, not an animated one.
+- `will-change: transform` on the pencil and on the two animating `<g>` elements only, removed when the sequence ends.
+- The SVG is under 8KB, has no filters and no external images, and is inlined in the HTML rather than fetched.
+- The largest contentful paint is the headline text, not the SVG. Check it in a trace: if the stage is the LCP element, the stage is too big or too late.
+- Budget: the landing route ships under 180KB of JavaScript gzipped, the hero sequence holds at least 55fps on a 4x CPU throttle, and total blocking time stays under 200ms.
+
+### 11.8 The rest of the page, to the same standard
+
+- **Type.** `display-1` at 64px on desktop, 36px on mobile, one headline per page. `body-lg` for the subhead, measure capped at 60 characters. Two families only, as in section 2.3. No letter-spaced uppercase eyebrows beyond the one above the headline.
+- **Screenshots.** Real product, rendered at 2x, same tokens, demo data that is labelled as example data ("Example student", a subject set that is plausible). Never a mockup with invented statistics in it, and never a screenshot of a feature that is not shipped.
+- **Section reveals.** One `translateY(12px)` plus opacity, 240ms, `--ease-out`, once, staggered 60ms, triggered at 20% visibility. Disabled entirely at reduced motion. No parallax, no marquee, no cursor-following blob, no animated gradient, no scroll-jacking.
+- **The subjects block.** Load the same picker component as onboarding (section 12.3), read-only, with the five curriculum areas as tabs and real counts. It is the block that convinces a student their subject exists, so it must show all 85 subjects and 105 codes, not a curated twelve.
+- **Forms.** One field. Email only, inline validation on blur, a clear error under the field, and a submit that says what happens next ("We'll email you a link"). No password on the landing page.
+- **Pricing.** The real price in the real currency, the billing period, what is included as a list of five or fewer lines, what is free forever, and what happens when a trial ends. If pricing is not decided, ship the page without a pricing block and with a single "Start free" CTA. A placeholder price is worse than no price.
+- **Meta and sharing.** `<title>` under 60 characters, description under 155, one OG image at 1200x630 generated from the same tokens and the same headline, and the icon set from section 2.5.
+- **Language.** English first, and the layout must survive `dir="rtl"` for the Arabic launch (section 7.24). Test the hero in Arabic before you call the page done: the tablet moves to the other side, the pencil still moves left to right because handwriting in Arabic does, and nothing overlaps.
+
+### 11.9 What must never appear on this page
+
+- Testimonials, avatars, star ratings, "trusted by 10,000 students", school logos, "as featured in", awards, or a countdown to a deadline that resets when it expires.
+- Apple product photography, the Apple logo, the word iPad, or a frame that imitates Apple's marketing.
+- Any Cambridge past paper, mark scheme, examiner report, Cambridge logo, or wording that implies Cambridge endorses, approves or partners with y-Paper. Say "Cambridge IGCSE" as a fact about what you cover, and put the disclaimer in the footer: "y-Paper is an independent study app. It is not affiliated with, endorsed by or connected to Cambridge University Press & Assessment."
+- A claim that the app solves questions, marks essays, predicts grades from nothing, or uses AI, because none of that is true in this product.
+- Autoplaying video, autoplaying audio, a carousel, a cookie banner for cookies you do not set, or a chat widget.
+
+### 11.10 Acceptance for the landing page
+
+- The hero explains the product with JavaScript disabled: question, working and answer all readable as text.
+- The animation runs once, finishes in 5.4 seconds, never loops, and stops when the tab is hidden.
+- Reduced motion shows the end state, with no pencil and no replay, and the page is complete.
+- On a 390px phone the CTA is above the fold and the stage shows the solved state with a Play button.
+- No layout shift when the stage mounts: the frame's box is reserved with `aspect-ratio` before the SVG paints. CLS under 0.02 on the landing route.
+- LCP under 2.0s on a throttled 4G mobile profile; JS under 180KB gzipped; the hero holds 55fps at 4x CPU throttle.
+- The page contains no Apple mark, no Cambridge paper, no invented number, and no claim about AI. Grep the copy for "iPad", "AI", "solves", "trusted by", and a percentage sign that is not in the physics answer.
+- Every outbound link opens in a new tab with `rel="noopener noreferrer"` and shows its domain.
+- Lighthouse: performance 90+, accessibility 95+, best practices 95+, SEO 95+ on mobile.
+- Keyboard-only pass: nav, hero CTAs, Replay, subject tabs, pricing, footer. Visible focus throughout.
+
+## 12. First-run onboarding and the subject catalogue
+
+### 12.1 The constraint set, and the data you are building on
+
+y-Paper covers Cambridge IGCSE only. Not Cambridge O Level, not AS/A Level, not IB, not Edexcel. A student who cannot find their subject must be told that plainly in one sentence, not left searching an empty result.
+
+The catalogue is supplied with this brief as `cambridge-igcse-subjects.csv` and `.json`: one row per syllabus code, verified against Cambridge International's own pages on 9 December 2026. The numbers you are designing for:
+
+- **105 syllabus codes** covering **85 distinct subjects**. Nineteen subjects have more than one code.
+- **29 codes are graded 9-1**, not A* to G: the same subject, a different grade scale, a different paper structure. Accounting 0452 and Accounting (9-1) 0985 are one subject with two codes.
+- **3 US variants** (English First Language US 0524, Mathematics US 0444, History American US 0409), **1 count-in-speaking** ESL code (0991) and **1 speaking-endorsement** ESL code (0993), which sit beside 0510 and 0511 with the same syllabus content and a different speaking arrangement.
+- **14 codes have a Core and Extended tier**: Biology, Chemistry, Physics, Physical Science, Combined Science, Co-ordinated Sciences, Mathematics, Mathematics (US), Mathematics International, and their 9-1 counterparts. Every other subject has one route.
+- **44 codes have a subject equivalent at Cambridge O Level** (for example Accounting 7707, Physics 5054, Mathematics Syllabus D 4024) and **61 are IGCSE only**. O Level is a separate syllabus with its own code and content; the field is a fact about coverage, not a claim of equivalence.
+- **10 codes are new in this listing** (Business 0264, Computer Science 0265, Psychology 0266, Commerce 0715, Marine Science 0697, Japanese 0716, Vietnamese 0695, Statistics 0479, English as an Additional Language 0472 and 0772).
+- **9 codes have no past papers published yet** because the syllabus is new: 0264, 0265, 0266, 0479, 0695, 0698, 0716, and the Spanish Literature 0474 and Commerce 0715 pages list none. Their rows say so. Do not show an empty papers list without that sentence.
+- **Five curriculum areas**, which is Cambridge's own grouping for IGCSE, used by Cambridge ICE: Group I Languages (43 codes), Group II Humanities and Social Sciences (17), Group III Sciences (12), Group IV Mathematics (5), Group V Professional and Creative (24). Three codes sit in two groups on Cambridge's own page, because Cambridge allows them to count either way: Environmental Management 0680 (Group II or III), Global Perspectives 0457 (Group II or V) and Statistics 0479 (Group IV or V). Commerce 0715 is in none of them. 43 + 17 + 12 + 5 + 24 + 3 + 1 = 105, and the counts in the app must reconcile to that.
+
+Treat the file as seed, not as truth forever: it carries a `verified` date, and the app shows that date on the catalogue screen. When you load it, checksum it and log the date.
+
+### 12.2 The flow
+
+Six screens, 90 seconds median, every one skippable, and nothing lost when a student leaves. State lives in `localStorage` under one key until the account exists, then migrates to the server in one write.
+
+0. **The one line.** "Pick your subjects. We'll tell you what to study each day." One primary button. No feature tour, no carousel, no "welcome to y-Paper".
+1. **Exam series.** June or November, and the year, defaulted to the next series that is open. This sets the syllabus version, the timetable and the thresholds, so it is asked first and it is one question.
+2. **Zone.** For the exam timetable. Show a link to Cambridge's administrative zone lookup, offer "I don't know" as a real choice, and never infer a zone from the IP address or the phone's locale. Skipping means the timetable asks again later, and the rest of the app works without it.
+3. **Subjects.** The picker in 12.3. Minimum one to continue. No maximum, but above ten show one calm line ("That's more than most students take. You can add or drop later.") and let them continue.
+4. **Per-subject details.** For each chosen subject: the tier choice where one exists, the components that subject actually has, and the materials (syllabus PDF, past papers, grade thresholds) as three rows with their domains. One sheet per subject, swipe or arrow to the next, and a "Do this later" that keeps the subject.
+5. **Capacity.** Two questions: how many minutes a day, and which days. This is what the planner needs, and it is not a goal-setting ceremony. No "how confident do you feel" slider.
+6. **First value, then the account.** Show the Today panel with one real task computed from what they just chose, with the reason ("Physics Paper 4 in 214 days, 6 objectives left"). Only then ask for an email, and say what the email is for. If they decline, the app keeps working locally and asks once more, a week later, never again.
+
+Rules: back always works and never loses a choice; the progress indicator is four dots, not a percentage, and it never scolds; leaving mid-flow and returning resumes at the same screen with the same selections; the whole flow is operable by keyboard, and every screen fits a 320px viewport with the primary action visible without scrolling.
+
+### 12.3 The picker
+
+This is the component that decides whether the product feels serious. Build it once, use it in onboarding, in the subjects page and on the landing page.
+
+**Search.** One field, autofocused on the subjects screen, fuzzy over subject name and code. It must match `0625`, `physics`, `phys`, `first language english`, `esl`, `maths` and `math`. Show the count of matches in a live region. An empty result says which catalogue it searched and offers the five curriculum areas instead.
+
+**Faculty tabs.** All, Languages, Humanities and Social Sciences, Sciences, Mathematics, Professional and Creative, Other. Counts in `caption` size beside each label, from the data, not hardcoded. Tabs scroll horizontally at 320px with the active tab scrolled into view; they are real buttons in a `role="tablist"`.
+
+**The row.** 64px tall, full-row hit target, real `<input type="checkbox">` visually replaced but never removed, 24px box with a 2px `--brand` check. Layout: checkbox, then subject name at `h3` 20px `--ink`, then the code in `caption` with tabular figures and `--ink-3`, then a variant chip when there is one (`9-1`, `US`, `Speaking endorsement`, `New`). A chevron on the right opens the detail sheet without toggling the checkbox; keep those two hit targets separate and both at least 44px.
+
+**Near-duplicates.** Nineteen subjects have several codes and this is where a picker usually goes wrong: 0500 and 0990 are one subject on two grade scales; 0580, 0980, 0607 and 0606 are four different mathematics syllabuses, not variants of each other; 0510, 0511, 0991 and 0993 are English as a Second Language with two speaking arrangements on two grade scales. So:
+
+- One row per **subject**, not per code, when the only difference is the grade scale or the speaking arrangement. The row carries the variants and the student picks inside the row's sheet.
+- A separate row when the syllabus content genuinely differs: Mathematics 0580, Mathematics International 0607, Additional Mathematics 0606, Mathematics US 0444 and Statistics 0479 are five different subjects and are shown as five rows.
+- The rule, written into the code as a `variant_group` field: codes share a group when their syllabus title is identical apart from the grade scale, the region or the speaking arrangement. Everything else is its own row.
+
+**Core and Extended.** Where a subject has a tier, the sheet shows a two-option segmented control with the grade ranges written out: "Core: grades C to G, Papers 1 and 3" and "Extended: grades A* to E, Papers 2 and 4" (the paper numbers come from the subject's own components, not from this example). Default: nothing selected, and "Not sure yet" as a third option that stores `tier: undecided` and shows a prompt on the dashboard with the date of the first paper. Do not default a 14-year-old into the wrong tier to save a tap.
+
+**Not sure yet.** A permanent footer action: "I'm not sure yet". It creates the subject with `status: undecided`, puts it on the dashboard with a single prompt and a deadline ("Decide before 12 March, when your school enters you"), and never blocks the student from using anything else. This is the path most students will take for one or two subjects, so it must be designed, not tolerated.
+
+**Adding and dropping later.** A Subjects page using the same picker. Adding is instant. Dropping asks one question, in the sheet: "Keep your Physics history?" with "Keep" as the default, which sets `status: dropped` and hides it from the dashboard while keeping attempts, mistakes and cards. Deleting the history is a second, separate action with the word "delete" typed to confirm. Nothing is ever dropped silently, and no drop is possible while a timed paper is in progress.
+
+### 12.4 The subject detail sheet
+
+One sheet, three sections, opened from a row or a chip, and it is the same component the landing page's catalogue uses read-only.
+
+1. **What you sit.** The components from the seed row, as a list: "Paper 1 – Multiple Choice (Core)", "Paper 2 – Multiple Choice (Extended)", "Paper 3 – Theory (Core)", "Paper 4 – Theory (Extended)", "Paper 5 – Practical Test", "Paper 6 – Alternative to Practical" for Physics 0625. Show the tier grouping when one exists, and the component codes in `caption` so a student can match their entry sheet.
+2. **Materials.** Three rows, each with the destination domain shown and `target="_blank"` with `rel="noopener noreferrer"`: the syllabus PDF for the years the student is sitting (`syllabus_pdf`, `syllabus_years`), the official past papers page, and the grade thresholds page. Add the O Level equivalent as a fourth, quiet row only where the data has one, labelled "Also offered at Cambridge O Level (5054)".
+3. **Your exam.** The date and session from the timetable, or "Add your exam date" if the zone is unknown. One line, editable.
+
+Each material row carries `verified_at` and `http_status`. A row whose nightly check fails shows "Checking this link" and a retry, never a dead link and never a 404 in a new tab.
+
+### 12.5 The data model and how the catalogue loads
+
+```
+subjects(code PK, subject, variant, variant_group, ice_group, tier,
+         components, component_codes, o_level, o_level_note,
+         new_in_listing, syllabus_years, syllabus_page, syllabus_pdf,
+         past_papers_page, past_papers_published, grade_thresholds_page,
+         verified_at)
+user_subjects(user_id, code, tier, status[active|undecided|dropped],
+              added_at, exam_series, exam_year, target_grade)
+subject_material_checks(code, url, kind, last_status, last_checked_at)
+```
+
+- Load the CSV at build time into a JSON module, with the file's checksum in the build log. Do not fetch Cambridge at runtime for the catalogue.
+- Every URL is re-checked nightly by a job that only issues `HEAD` requests and writes `last_status`. It never downloads a PDF into your storage; the legal constraint in section 7 applies here too.
+- `variant_group` is derived from the code list and committed by hand for the 19 multi-code subjects. Write the group values into a table in the repo's README so the next person can see the reasoning.
+- The catalogue screen prints the source line: "Subject data from Cambridge International, checked 9 December 2026."
+
+### 12.6 What the catalogue may not do
+
+- Invent a subject, a code, a component or a material link. If it is not in the seed file and not verified, it does not appear.
+- Show a subject with no materials. Every row in the seed has a syllabus PDF, a past papers page and a thresholds page that returned 200 on the check date. If one breaks, the row says so.
+- Say "Cambridge approved", "official partner", or use the Cambridge logo. The footer disclaimer from 11.9 appears here too, in `caption`.
+- List AS/A Level, O Level, IB or Edexcel subjects in the picker, or offer a "more coming soon" row that leads nowhere.
+- Guess a zone, a tier, an exam date or a grade scale. Every one of those is a question with a skip, not an inference.
+- Copy Cambridge PDFs into your own storage. Link out, cache on the device for offline reading only (section 7.9).
+
+### 12.7 States and accessibility
+
+- **Empty:** no subjects chosen yet, with the picker open and the search focused. Not an illustration of a rocket.
+- **Loading:** the picker's skeleton is the list itself, 8 rows of the real height, no spinner.
+- **Error:** the seed failed to load. One sentence, a retry button, and the rest of the app still works.
+- **Dense:** a student with 12 subjects sees them as a compact list with the tier chip and the next exam date, in the same row height.
+- **Accessibility:** the whole picker is a keyboard path (search, tab list, arrow keys within tabs, space to toggle, enter for the sheet, escape to close); the search announces its result count; the checkbox rows are real checkboxes with labels; the sheet traps focus and returns it to the row; every control clears 44px; and the whole flow passes at 130% text size with reduced motion on.
+
+### 12.8 Acceptance for onboarding and the catalogue
+
+- All 85 subjects and 105 codes are reachable in the picker. The faculty tab counts reconcile to 105: the three codes Cambridge lists in two groups are counted under one primary group each, and the app says which, so no subject appears twice and none goes missing.
+- Searching `0625`, `physics`, `0580`, `maths`, `first language english` and `esl` each return the right row first.
+- 0500 and 0990 appear as one subject with two variants; 0580, 0607, 0606, 0444 and 0479 appear as five subjects.
+- Choosing a subject with a tier shows Core and Extended with the correct grade ranges and the correct paper numbers for that code.
+- "Not sure yet" creates a subject that appears on the dashboard with a prompt and does not block anything.
+- Dropping a subject keeps its history by default and says so; nothing is deleted without a second, typed confirmation.
+- Every material link opens the correct official page in a new tab, shows its domain, and has a `verified_at` date within the last 24 hours.
+- A dead link shows the "checking" state, verified by pointing one row at a 404 in a test build.
+- The flow completes in under 90 seconds with one subject chosen, measured on a mid-range Android, and survives a page reload at every step with selections intact.
+- The whole flow is operable by keyboard and passes at 320px, 200% zoom, and in Arabic with `dir="rtl"`.

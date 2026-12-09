@@ -154,6 +154,8 @@ function encodeMap(width: number, height: number, radius: number, bezel: number,
 function isChromiumEngine() {
   if (typeof navigator === "undefined") return false;
   const nav = navigator as Navigator & { userAgentData?: { brands?: Array<{ brand: string }> } };
+  // Chrome on iOS is WebKit even if a browser brand claims to be Chromium.
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return false;
   const brands = nav.userAgentData?.brands?.map((entry) => entry.brand.toLowerCase()).join(" ") ?? "";
   if (brands) return /chrom(e|ium)|microsoft edge|opera/.test(brands);
   const ua = navigator.userAgent;
@@ -184,7 +186,7 @@ export function LiquidGlass({
   const [isVisible, setIsVisible] = useState(false);
   const [detectedTier, setDetectedTier] = useState<GlassTier>("B");
   const [forceSolid, setForceSolid] = useState(false);
-  const actualTier = forceSolid ? "C" : tier ?? detectedTier;
+  const actualTier = forceSolid ? "C" : tier === "A" && detectedTier !== "A" ? "B" : tier ?? detectedTier;
 
   useEffect(() => {
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");

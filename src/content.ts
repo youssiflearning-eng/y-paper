@@ -167,7 +167,9 @@ export const studyApp = {
     { id: "topics", label: "Topic questions" },
     { id: "planner", label: "Study plan" },
     { id: "practice", label: "Practice" },
+    { id: "progress", label: "Progress" },
     { id: "notebook", label: "Notebook" },
+    { id: "tools", label: "More" },
   ],
   greeting: "Welcome back",
   overviewTitle: "Your revision at a glance",
@@ -267,10 +269,10 @@ export const legal = {
   privacy: {
     title: "Privacy policy",
     updated: "Last updated: December 2026",
-    intro: "Draft notice: Y-Paper uses Google sign-in and Firebase Firestore. Google provides your display name, email and profile image. Your selected exam board and subjects, exam dates, target grades, topic progress, self-awarded practice marks and notebook notes are stored under your account so they can sync across devices. This draft still needs the site owner’s contact and data-deletion process before wider launch.",
+    intro: "Y-Paper can be used on one device without an account. If you choose Google sign-in, Google provides your display name, email and profile image and your study data can sync using Firebase Firestore. PDFs and photos you save for offline use stay on the device and are not uploaded by default. This notice still needs the site owner’s contact and account-deletion process before wider launch.",
     sections: [
-      { heading: "What is saved", body: "Your Google profile basics, chosen exam board and subjects, optional exam dates and target grades, topic status, self-assessed practice attempts and notebook notes." },
-      { heading: "How it is used", body: "To provide your private Y-Paper workspace and load your saved work when you sign in on another device. Firestore rules restrict each account to its own records." },
+      { heading: "What is saved", body: "Your chosen subjects, optional exam dates and targets, topic status, practice attempts, plans, notes and review cards. If you sign in, Google profile basics are also used. Photos and PDFs saved for offline use remain on your device." },
+      { heading: "How it is used", body: "To provide your study workspace and, when signed in, load synced records on another device. Firestore rules restrict each account to its own records. On-device-only files do not automatically sync." },
       { heading: "Contact and deletion", body: "The site owner’s contact details and account-deletion process must be added before wider public launch." },
     ],
   },

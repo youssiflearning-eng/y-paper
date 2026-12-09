@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -23,12 +24,15 @@ export type StudentPreferences = {
   board: "cambridge";
   level: "igcse";
   subjects: string[];
-  tiers: Record<string, "Core" | "Extended" | "Not applicable">;
+  tiers: Record<string, "Core" | "Extended" | "undecided" | "Not applicable">;
   examSession: "feb-march" | "may-june" | "oct-nov";
   examYear: number;
   examDates: Record<string, string>;
   targetGrades: Record<string, string>;
   remindersEnabled: boolean;
+  zone?: string;
+  minutesPerDay?: number;
+  studyDays?: number[];
   setupComplete: true;
 };
 
@@ -157,6 +161,9 @@ function readStudentPreferences(value: unknown): StudentPreferences | null {
     examDates: saved.examDates ?? {},
     targetGrades: saved.targetGrades ?? {},
     remindersEnabled: saved.remindersEnabled ?? false,
+    zone: saved.zone ?? "",
+    minutesPerDay: saved.minutesPerDay ?? 25,
+    studyDays: saved.studyDays ?? [1, 2, 3, 4, 5],
     setupComplete: true,
   };
 }
@@ -318,4 +325,38 @@ export async function addStudyNote(
 export async function deleteStudyNote(uid: string, noteId: string): Promise<void> {
   const firestore = requireDb();
   await deleteDoc(doc(firestore, "users", uid, "mistakes", noteId));
+}
+
+/** Explicitly copy on-device work into the signed-in account, keeping stable IDs for safe retries. */
+export async function migrateGuestData(uid:string, guest:import("./guestData").GuestData):Promise<void> {
+  const firestore = requireDb();
+  const groups = [
+    {name:"attempts",items:guest.attempts},
+    {name:"mistakes",items:guest.notes},
+    {name:"studyPlan",items:guest.plan},
+    {name:"topicProgress",items:guest.topicProgress},
+  ];
+  for (const group of groups) {
+    if (!group.items.length) continue;
+    const existing = await getDocsFromServer(collection(firestore,"users",uid,group.name));
+    const docs = new Map(existing.docs.map(item => [item.id,item.data()]));
+    for (const item of group.items) {
+      const {id,...data} = item;
+      const prior = docs.get(id);
+      // For deterministic topic IDs, use the newest explicit change; for random IDs,
+      // an existing account record wins so a later account edit is never reset.
+      if (prior) {
+        if (group.name !== "topicProgress") continue;
+        const localTime = "updatedAt" in item && item.updatedAt ? item.updatedAt.toMillis() : 0;
+        const remoteTime = prior.updatedAt?.toMillis?.() ?? 0;
+        if (remoteTime >= localTime) continue;
+      }
+      await setDoc(doc(firestore,"users",uid,group.name,id),data,{merge:true});
+    }
+  }
+  if (guest.progress?.length) {
+    const existing = await getDocsFromServer(collection(firestore,"users",uid,"progress"));
+    const ids = new Set(existing.docs.map(item=>item.id));
+    for (const item of guest.progress) if (!ids.has(item.id)) await setDoc(doc(firestore,"users",uid,"progress",item.id),item.data);
+  }
 }

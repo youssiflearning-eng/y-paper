@@ -1,180 +1,58 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, ExternalLink } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
-import { onboarding as copy } from "@/content";
-import catalog from "@/data/cambridge-subjects.json";
+import { Sheet } from "@/components/ui/Sheet";
+import { MaterialLink, SubjectPicker } from "@/components/catalog/SubjectPicker";
+import { TierOptions } from "@/components/catalog/TierOptions";
+import { componentDescriptions, subjects as allSubjects } from "@/lib/catalog";
 import type { StudentPreferences } from "@/lib/userData";
 
 export type { StudentPreferences } from "@/lib/userData";
+export type SetupSubject = (typeof allSubjects)[number];
+const draftKeyFor = (scope:string) => scope === "guest" ? "y-paper:onboarding:v3" : `y-paper:onboarding:v3:${scope}`;
+type Draft = { step:number; selected:string[]; tiers:StudentPreferences["tiers"]; examSession:StudentPreferences["examSession"]; examYear:number; zone:string; examDates:Record<string,string>; targetGrades:Record<string,string>; minutes:number; days:number[]; detailIndex:number };
+const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function nextSeries() { const now=new Date(); const month=now.getMonth(); return month<5 ? {examSession:"may-june" as const,examYear:now.getFullYear()} : month<10 ? {examSession:"oct-nov" as const,examYear:now.getFullYear()} : {examSession:"may-june" as const,examYear:now.getFullYear()+1}; }
+function initialDraft(initial?:StudentPreferences|null): Draft { const next=nextSeries(); return {step:initial?3:0,selected:initial?.subjects ?? [],tiers:initial?.tiers ?? {},examSession:initial?.examSession ?? next.examSession,examYear:initial?.examYear ?? next.examYear,zone:initial?.zone ?? "",examDates:initial?.examDates ?? {},targetGrades:initial?.targetGrades ?? {},minutes:initial?.minutesPerDay ?? 25,days:initial?.studyDays ?? [1,2,3,4,5],detailIndex:0}; }
 
-export type SetupSubject = {
-  id: string;
-  name: string;
-  code: string;
-  category: string;
-  tiers: string[];
-  materialStatus: string;
-};
-
-const categories = catalog.categories;
-const tierValues = ["Core", "Extended", "Not applicable"] as const;
-
-export function StudySetup({
-  subjects,
-  initial,
-  saving = false,
-  saveError = "",
-  onSave,
-  onRetry,
-  onCancel,
-}: {
-  subjects: SetupSubject[];
-  initial?: StudentPreferences | null;
-  saving?: boolean;
-  saveError?: string;
-  onSave: (preferences: StudentPreferences) => void;
-  onRetry?: () => void;
-  onCancel?: () => void;
-}) {
-  const [selected, setSelected] = useState<string[]>(initial?.subjects ?? []);
-  const [tiers, setTiers] = useState<Record<string, "Core" | "Extended" | "Not applicable">>(() => Object.fromEntries(
-    subjects.map((subject) => [subject.id, initial?.tiers?.[subject.id] ?? subject.tiers[0] ?? "Not applicable"]),
-  ) as Record<string, "Core" | "Extended" | "Not applicable">);
-  const [examSession, setExamSession] = useState<StudentPreferences["examSession"]>(initial?.examSession ?? "may-june");
-  const [examYear, setExamYear] = useState(initial?.examYear ?? new Date().getFullYear());
-  const [examDates, setExamDates] = useState<Record<string, string>>(initial?.examDates ?? {});
-  const [targetGrades, setTargetGrades] = useState<Record<string, string>>(initial?.targetGrades ?? {});
-  const [remindersEnabled, setRemindersEnabled] = useState(initial?.remindersEnabled ?? false);
-  const [error, setError] = useState("");
-  const selectedSubjects = subjects.filter((subject) => selected.includes(subject.id));
-
-  function toggleSubject(id: string) {
-    setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
-    const subject = subjects.find((item) => item.id === id);
-    if (subject) setTiers((current) => ({ ...current, [id]: current[id] ?? subject.tiers[0] ?? "Not applicable" }));
-    setError("");
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selected.length) {
-      setError(copy.emptySelection);
-      return;
+export function StudySetup({ initial, saving=false, saveError="", onSave, onRetry, onCancel, onSignIn, scope="guest", initialSearch="" }: { subjects:SetupSubject[]; initial?:StudentPreferences|null; saving?:boolean; saveError?:string; onSave:(preferences:StudentPreferences)=>void; onRetry?:()=>void; onCancel?:()=>void; onSignIn?:(preferences:StudentPreferences)=>void; scope?:string; initialSearch?:string }) {
+  const draftKey = draftKeyFor(scope);
+  const [draft,setDraft]=useState<Draft>(()=>initialDraft(initial));
+  const [loaded,setLoaded]=useState(false);
+  const [error,setError]=useState("");
+  const [pendingDrop,setPendingDrop]=useState<{subject:SetupSubject;next:string[]}|null>(null);
+  useEffect(()=>{if(!initial){try{const raw=localStorage.getItem(draftKey);if(raw){const saved=JSON.parse(raw) as Partial<Draft>;setDraft({...initialDraft(),...saved});}}catch{}}setLoaded(true);},[initial]);
+  useEffect(()=>{if(loaded && !initial){try{localStorage.setItem(draftKey,JSON.stringify(draft));}catch{}}},[draft,loaded,initial]);
+  function update(next:Partial<Draft>){setDraft(current=>({...current,...next}));setError("");}
+  function changeSubjects(next:string[]) {
+    const removed=draft.selected.filter(id=>!next.includes(id)).map(id=>allSubjects.find(subject=>subject.id===id)).find(subject=>subject && !next.some(id=>allSubjects.find(candidate=>candidate.id===id)?.variant_group===subject.variant_group));
+    if(initial && removed && initial.subjects.includes(removed.id)){
+      try { const running=JSON.parse(localStorage.getItem(`y-paper:timer:${scope}`) ?? "null") as {running?:boolean;examMode?:boolean}|null; if(running?.running && running.examMode){setError("Finish the timed paper before dropping a subject.");return;} } catch {}
+      setPendingDrop({subject:removed,next});return;
     }
-    const selectedTiers = Object.fromEntries(selectedSubjects.map((subject) => [
-      subject.id,
-      (subject.tiers.length ? tiers[subject.id] : "Not applicable") as StudentPreferences["tiers"][string],
-    ]));
-    onSave({
-      board: "cambridge",
-      level: "igcse",
-      subjects: selected,
-      tiers: selectedTiers,
-      examSession,
-      examYear,
-      examDates: Object.fromEntries(selected.map((id) => [id, examDates[id] ?? ""]).filter(([, date]) => date)),
-      targetGrades: Object.fromEntries(selected.map((id) => [id, targetGrades[id] ?? ""]).filter(([, grade]) => grade)),
-      remindersEnabled,
-      setupComplete: true,
-    });
+    update({selected:next});
   }
-
-  return (
-    <main className="setup-shell setup-quick-shell">
-      <section className="setup-card setup-quick-card" aria-labelledby="setup-title">
-        <header className="setup-brand-row">
-          <Logo className="setup-brand-logo" />
-          {onCancel ? <button type="button" className="setup-cancel" onClick={onCancel}>{copy.cancel}</button> : <span className="setup-private">{copy.privateLabel}</span>}
-        </header>
-
-        <form className="setup-quick-form" onSubmit={submit}>
-          <div className="setup-quick-heading">
-            <div>
-              <p className="eyebrow">A quick start · Cambridge IGCSE</p>
-              <h1 id="setup-title" className="setup-title">{initial ? "Your study setup." : "Make this space yours."}</h1>
-              <p className="setup-lede">Choose your subjects and save. The rest is ready when you are—nothing optional stands between you and your study space.</p>
-            </div>
-            <div className="setup-quick-glass" aria-hidden="true"><SetupGlassDetail /></div>
-          </div>
-
-          {saveError ? <div role="alert" className="setup-error"><p>{saveError}</p>{onRetry ? <button type="button" className="mt-2 text-sm font-semibold underline underline-offset-4" onClick={onRetry}>Retry connection</button> : null}</div> : null}
-
-          <div className="setup-choice-row">
-            <section className="setup-subject-choice" aria-labelledby="subject-choice-title">
-              <div className="setup-section-head"><div><p className="setup-section-kicker">01 · Your courses</p><h2 id="subject-choice-title">Pick your Cambridge subjects</h2></div><span className="setup-count" aria-live="polite">{selected.length} selected</span></div>
-              <fieldset className="mt-4">
-                <legend className="sr-only">{copy.subjectSelectHint}</legend>
-                <div className="setup-categories">
-                  {categories.map((category) => {
-                    const options = subjects.filter((subject) => subject.category === category.id);
-                    if (!options.length) return null;
-                    return <section key={category.id} className="setup-category" aria-labelledby={`category-${category.id}`}>
-                      <h3 id={`category-${category.id}`} className="setup-category__title">{category.label}</h3>
-                      <div className="setup-subject-grid">
-                        {options.map((subject) => {
-                          const checked = selected.includes(subject.id);
-                          return <button key={subject.id} type="button" aria-pressed={checked} onClick={() => toggleSubject(subject.id)} className={`setup-subject${checked ? " setup-subject--selected" : ""}`}>
-                            <span className="setup-subject__mark" aria-hidden="true">{checked ? "✓" : subject.code.slice(-2)}</span>
-                            <span><strong>{subject.name}</strong><small>{subject.code}{subject.materialStatus === "sample" ? " · starter topics" : " · subject catalogue"}</small></span>
-                          </button>;
-                        })}
-                      </div>
-                    </section>;
-                  })}
-                </div>
-              </fieldset>
-              {error ? <p role="alert" className="setup-inline-error">{error}</p> : null}
-            </section>
-
-            <aside className="setup-plan-rail" aria-label="Exam plan">
-              <div><p className="setup-section-kicker">02 · Your exam window</p><h2>Set the season</h2><p className="setup-plan-caption">You can fine-tune individual subjects later.</p></div>
-              <label className="setup-field-label">{copy.sessionLabel}<select className="field mt-2" value={examSession} onChange={(event) => setExamSession(event.target.value as StudentPreferences["examSession"])}>{copy.sessions.map((session) => <option key={session.id} value={session.id}>{session.label}</option>)}</select></label>
-              <label className="setup-field-label">{copy.yearLabel}<select className="field mt-2" value={examYear} onChange={(event) => setExamYear(Number(event.target.value))}>{copy.years.map((year) => <option key={year}>{year}</option>)}</select></label>
-              <details className="setup-more-details">
-                <summary>Personalise subjects <span>Optional</span></summary>
-                <div className="setup-plan-list">
-                  {selectedSubjects.length ? selectedSubjects.map((subject) => <article key={subject.id} className="setup-goal-row">
-                    <div className="setup-goal-title"><span className="setup-subject__mark">{subject.code.slice(-2)}</span><span><strong>{subject.name}</strong><small>{subject.code}</small></span></div>
-                    <label className="setup-field-label">Tier<select className="field mt-1" disabled={!subject.tiers.length} value={subject.tiers.length ? tiers[subject.id] : "Not applicable"} onChange={(event) => setTiers((current) => ({ ...current, [subject.id]: event.target.value as typeof tierValues[number] }))}>{(subject.tiers.length ? subject.tiers : ["Not applicable"]).map((tier) => <option key={tier}>{tier}</option>)}</select></label>
-                    <label className="setup-field-label">Exam date<input className="field mt-1" type="date" value={examDates[subject.id] ?? ""} onChange={(event) => setExamDates((current) => ({ ...current, [subject.id]: event.target.value }))} /></label>
-                    <label className="setup-field-label">Target grade<select className="field mt-1" value={targetGrades[subject.id] ?? ""} onChange={(event) => setTargetGrades((current) => ({ ...current, [subject.id]: event.target.value }))}>{copy.grades.map((grade) => <option key={grade || "skip"} value={grade}>{grade ? `Grade ${grade}` : copy.gradeNone}</option>)}</select></label>
-                  </article>) : <p className="setup-plan-caption">Pick subjects first to set a tier, date or target grade.</p>}
-                </div>
-              </details>
-              <label className="setup-reminder"><input type="checkbox" checked={remindersEnabled} onChange={(event) => setRemindersEnabled(event.target.checked)} /><span><strong>{copy.reminders}</strong><small>{copy.reminderNote}</small></span></label>
-              <p className="setup-note">{copy.currentDataNote}</p>
-              <button type="submit" className="btn btn-primary setup-save-button" disabled={saving}>{saving ? copy.saving : initial ? "Save changes" : "Open my study space"}<span aria-hidden="true">→</span></button>
-              <p className="setup-secure-note">Private to your Google account · Change it any time</p>
-            </aside>
-          </div>
-        </form>
-      </section>
-    </main>
-  );
-}
-
-function SetupGlassDetail() {
-  return (
-    <svg className="setup-glass-detail" viewBox="0 0 120 120" aria-hidden="true">
-      <defs>
-        <clipPath id="setup-glass-clip"><circle cx="52" cy="52" r="39" /></clipPath>
-        <filter id="setup-glass-warp" x="0" y="0" width="120" height="120" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
-          <feTurbulence type="fractalNoise" baseFrequency=".018 .03" numOctaves="1" seed="7" result="water" />
-          <feDisplacementMap in="SourceGraphic" in2="water" scale="5" xChannelSelector="R" yChannelSelector="G" />
-        </filter>
-      </defs>
-      <g clipPath="url(#setup-glass-clip)">
-        <circle cx="52" cy="52" r="39" fill="#fff" fillOpacity=".08" />
-        <g filter="url(#setup-glass-warp)">
-          <path d="M12 42c18-13 38-13 58 0s35 13 52 0M12 53c18-13 38-13 58 0s35 13 52 0" fill="none" stroke="#5D022A" strokeOpacity=".42" strokeWidth="1.5" />
-          <path d="M12 47c18-13 38-13 58 0s35 13 52 0" fill="none" stroke="#fff" strokeOpacity=".92" strokeWidth="2" />
-        </g>
-        <path d="M27 25c7-7 16-11 27-12" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
-        <path d="M76 76c-6 8-14 13-24 15" fill="none" stroke="#5D022A" strokeOpacity=".6" strokeWidth="1.5" strokeLinecap="round" />
-      </g>
-      <circle cx="52" cy="52" r="39" fill="none" stroke="#fff" strokeWidth="2" />
-      <circle cx="52" cy="52" r="42" fill="none" stroke="#5D022A" strokeOpacity=".5" strokeWidth="1" />
-    </svg>
-  );
+  const selected = allSubjects.filter(s=>draft.selected.includes(s.id));
+  const detail=selected[Math.min(draft.detailIndex, Math.max(0,selected.length-1))];
+  const prefs = ():StudentPreferences=>({board:"cambridge",level:"igcse",subjects:draft.selected,tiers:Object.fromEntries(selected.map(s=>[s.id,s.tiers.length ? draft.tiers[s.id] ?? "undecided" : "Not applicable"])),examSession:draft.examSession,examYear:draft.examYear,examDates:draft.examDates,targetGrades:draft.targetGrades,remindersEnabled:initial?.remindersEnabled ?? false,zone:draft.zone,minutesPerDay:draft.minutes,studyDays:draft.days,setupComplete:true});
+  function next(){if(draft.step===3&&!draft.selected.length){setError("Choose at least one subject to continue.");return;}update({step:Math.min(6,draft.step+1),detailIndex:0});}
+  function finish(signIn=false){const value=prefs(); if(!value.subjects.length){setError("Choose at least one subject to continue.");return;} if(signIn&&onSignIn) onSignIn(value);else onSave(value);}
+  if(!loaded) return <main className="v3-setup"><div className="v3-setup-skeleton" aria-label="Loading setup" role="status"><span/><span/><span/></div></main>;
+  return <main className="v3-setup"><div className="v3-setup-wrap"><header className="v3-setup-header"><a href="/" aria-label="y-Paper home"><Logo className="v3-setup-logo"/></a>{onCancel?<button type="button" className="v3-text-button" onClick={onCancel}>Cancel</button>:<span>YOUR STUDY SPACE</span>}</header>
+    <div className="v3-setup-progress" aria-label={`Setup step ${Math.min(draft.step,6)} of 6`}><div>{[1,2,3,4].map((dot)=><span key={dot} className={draft.step >= dot ? "is-active" : ""}/>)}</div><span>{draft.step===0?"A GOOD PLACE TO BEGIN":`SETUP / 0${draft.step}`}</span></div>
+    {saveError?<div className="v3-setup-error" role="alert">{saveError}{onRetry?<button className="v3-text-button" onClick={onRetry} type="button">Retry</button>:null}</div>:null}
+    <section className="v3-setup-content">
+      {draft.step===0?<><p className="v3-kicker">CAMBRIDGE IGCSE</p><h1>Pick your subjects.<br/><em>Make a little plan.</em></h1><p className="v3-setup-intro">Your papers, your progress and a clearer idea of what to study next.</p><button className="v3-button v3-button--primary v3-button--large v3-intro-action" type="button" onClick={next}>Get started <ArrowRight size={18}/></button><p className="v3-setup-note">No account needed to get started.</p></>:null}
+      {draft.step===1?<><p className="v3-kicker">FIRST, YOUR EXAMS</p><h1>When are you sitting?</h1><p className="v3-setup-intro">We’ll use your series to help you find the right materials. You can change it later.</p><div className="v3-form-grid"><label className="v3-label">Exam series<select className="v3-input" value={draft.examSession} onChange={e=>update({examSession:e.target.value as Draft["examSession"]})}><option value="may-june">May / June</option><option value="oct-nov">October / November</option><option value="feb-march">February / March</option></select></label><label className="v3-label">Exam year<select className="v3-input" value={draft.examYear} onChange={e=>update({examYear:Number(e.target.value)})}>{Array.from({length:8},(_,i)=>new Date().getFullYear()+i).map(year=><option key={year}>{year}</option>)}</select></label></div></>:null}
+      {draft.step===2?<><p className="v3-kicker">YOUR TIMETABLE</p><h1>Which administrative zone?</h1><p className="v3-setup-intro">Cambridge publishes different timetables for each zone. We won’t guess yours.</p><label className="v3-label v3-zone-label">Administrative zone<select className="v3-input" value={draft.zone} onChange={e=>update({zone:e.target.value})}><option value="">I don’t know yet</option>{[1,2,3,4,5,6].map(zone=><option key={zone} value={String(zone)}>Zone {zone}</option>)}</select></label><a className="v3-external" href="https://www.cambridgeinternational.org/exam-administration/cambridge-exams-officers-guide/phase-1-preparation/timetabling-exams/administrative-zone/" target="_blank" rel="noopener noreferrer">Find your administrative zone <ExternalLink size={16}/><small>cambridgeinternational.org</small></a></>:null}
+      {draft.step===3?<><p className="v3-kicker">YOUR SUBJECTS</p><h1>What are you studying?</h1><p className="v3-setup-intro">Choose the syllabuses on your timetable. You can update them any time.</p><div className="v3-setup-picker"><SubjectPicker autoFocus initialSearch={initialSearch} selected={draft.selected} onChange={changeSubjects} tiers={draft.tiers} onTierChange={(id,tier)=>update({tiers:{...draft.tiers,[id]:tier}})} examDates={draft.examDates} onExamDateChange={(id,date)=>update({examDates:{...draft.examDates,[id]:date}})} /></div>{draft.selected.length>10?<p className="v3-setup-note">That’s more than most students take. You can add or drop later.</p>:null}</>:null}
+      {draft.step===4&&detail?<><p className="v3-kicker">SUBJECT DETAILS / {Math.min(draft.detailIndex+1,selected.length)} OF {selected.length}</p><h1>{detail.name}</h1><p className="v3-setup-intro">Syllabus <bdi>{detail.code}</bdi> · {detail.syllabus_years}. Everything here is optional.</p>{detail.tiers.length?<fieldset className="v3-setup-detail"><legend>Which route are you taking?</legend><TierOptions subject={detail} value={draft.tiers[detail.id]??"undecided"} onChange={tier=>update({tiers:{...draft.tiers,[detail.id]:tier}})}/></fieldset>:null}<div className="v3-setup-detail"><h2>What you sit</h2><p className="v3-muted">{componentDescriptions(detail).join("; ") || "See the syllabus for components."}</p><p className="v3-muted">Component codes: {detail.component_codes || "See syllabus"}</p></div><div className="v3-setup-detail"><h2>Materials</h2><div className="material-list"><MaterialLink title="Syllabus" url={detail.syllabus_pdf} verifiedAt={detail.verified_at}/><MaterialLink title="Past papers" url={detail.past_papers_page} verifiedAt={detail.verified_at}/><MaterialLink title="Grade thresholds" url={detail.grade_thresholds_page} verifiedAt={detail.verified_at}/></div></div><label className="v3-label v3-setup-detail">Exam date <span className="v3-muted">(optional)</span><input className="v3-input" type="date" value={draft.examDates[detail.id] ?? ""} onChange={e=>update({examDates:{...draft.examDates,[detail.id]:e.target.value}})}/></label><div className="v3-detail-nav"><button type="button" className="v3-text-button" disabled={!draft.detailIndex} onClick={()=>update({detailIndex:draft.detailIndex-1})}><ArrowLeft size={16}/> Previous subject</button>{draft.detailIndex<selected.length-1?<button type="button" className="v3-text-button" onClick={()=>update({detailIndex:draft.detailIndex+1})}>Next subject <ArrowRight size={16}/></button>:null}</div></>:null}
+      {draft.step===5?<><p className="v3-kicker">YOUR TIME</p><h1>A plan that fits your week.</h1><p className="v3-setup-intro">Pick a comfortable starting point. You can change it whenever life changes.</p><label className="v3-label v3-zone-label">Minutes a day<select className="v3-input" value={draft.minutes} onChange={e=>update({minutes:Number(e.target.value)})}>{[15,25,30,45,60,90,120].map(m=><option key={m} value={m}>{m} minutes</option>)}</select></label><fieldset className="v3-setup-detail"><legend>Days you usually study</legend><div className="v3-day-picker">{days.map((day,i)=><button type="button" key={day} aria-pressed={draft.days.includes(i)} className={`v3-choice ${draft.days.includes(i)?"is-selected":""}`} onClick={()=>update({days:draft.days.includes(i)?draft.days.filter(d=>d!==i):[...draft.days,i]})}>{day}</button>)}</div></fieldset></>:null}
+      {draft.step===6?<><p className="v3-kicker">A GOOD FIRST STEP</p><h1>Your space is ready.</h1><p className="v3-setup-intro">Start with one useful step. Everything else can wait.</p><article className="v3-first-task"><div className="v3-first-task-index"><Check size={20}/></div><div><span>{selected[0]?.code} · {selected[0]?.name}</span><h2>{draft.examDates[selected[0]?.id] ? "Choose a paper to work on" : "Add your exam date"}</h2><p>{draft.examDates[selected[0]?.id] ? "Your chosen exam date is saved with this subject." : "A date helps make your study plan more useful."}</p></div></article><div className="v3-account-choice"><h2>Keep it on this device, or sign in.</h2><p>Your Google account lets your existing study data sync across devices. Without it, your setup stays on this device.</p>{onSignIn?<button type="button" className="v3-button v3-button--secondary" onClick={()=>finish(true)} disabled={saving}>Sign in to sync</button>:null}<button type="button" className="v3-button v3-button--primary" onClick={()=>finish(false)} disabled={saving}>{saving?"Saving…":"Continue to my study space"} <ArrowRight size={17}/></button></div></>:null}
+      {error?<p role="alert" className="v3-inline-error">{error}</p>:null}
+    </section>
+    {draft.step>0&&draft.step<6?<footer className="v3-setup-actions"><button type="button" className="v3-button v3-button--secondary" onClick={()=>update({step:draft.step-1})}><ArrowLeft size={16}/> Back</button><div>{draft.step===4?<button type="button" className="v3-text-button" onClick={next}>Do this later</button>:null}<button type="button" className="v3-button v3-button--primary" onClick={()=>{if(draft.step===4&&draft.detailIndex<selected.length-1){update({detailIndex:draft.detailIndex+1});}else next();}}>{draft.step===4&&draft.detailIndex<selected.length-1?"Next subject":"Continue"} <ArrowRight size={16}/></button></div></footer>:null}
+  </div>{pendingDrop ? <Sheet title={`Keep your ${pendingDrop.subject.name} history?`} onClose={()=>setPendingDrop(null)}><p className="v3-muted">Dropping this subject hides it from your dashboard. Your attempts, notes and cards remain saved.</p><div className="v3-drop-actions"><button type="button" className="v3-button v3-button--secondary" onClick={()=>setPendingDrop(null)}>Cancel</button><button type="button" className="v3-button v3-button--primary" onClick={()=>{update({selected:pendingDrop.next});setPendingDrop(null)}}>Keep history and drop</button></div></Sheet> : null}</main>;
 }

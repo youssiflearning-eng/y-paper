@@ -1,7 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
+import "@fontsource-variable/fraunces";
 import "@fontsource-variable/caveat";
 import "./globals.css";
+import "./v3.css";
+import { AppSettings } from "@/components/settings/AppSettings";
+import { ServiceWorker } from "@/components/ui/ServiceWorker";
 import { site } from "@/content";
 
 export const metadata: Metadata = {
@@ -11,6 +15,7 @@ export const metadata: Metadata = {
     template: `%s · ${site.name}`,
   },
   description: site.description,
+  manifest: "/manifest.webmanifest",
 };
 
 export const viewport: Viewport = {
@@ -30,7 +35,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-dvh text-burgundy">
-        {children}
+        <AppSettings>{children}<ServiceWorker /></AppSettings>
         <noscript>
           <style dangerouslySetInnerHTML={{ __html: noJsStyles }} />
         </noscript>

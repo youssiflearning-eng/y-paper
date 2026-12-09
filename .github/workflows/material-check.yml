@@ -1,0 +1,24 @@
+name: Check Cambridge material links
+on:
+  schedule:
+    - cron: '10 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check existing links with HEAD only
+        run: node scripts/check-catalog-links.mjs catalog-link-report.json
+      - name: Keep report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-link-report
+          path: catalog-link-report.json
+          if-no-files-found: warn

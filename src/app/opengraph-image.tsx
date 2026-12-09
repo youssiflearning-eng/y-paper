@@ -12,8 +12,8 @@ export default function OpenGraphImage() {
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 22, maxWidth: 900 }}>
         <div style={{ fontSize: 24, letterSpacing: 3, textTransform: "uppercase", color: "#FEF0F0" }}>Cambridge IGCSE revision</div>
-        <div style={{ fontSize: 78, lineHeight: 1.05, fontWeight: 700, letterSpacing: -4 }}>Find your next question.</div>
-        <div style={{ fontSize: 28, color: "#FFFFFF" }}>Papers, topics and revision resources in one clear place.</div>
+        <div style={{ fontSize: 78, lineHeight: 1.05, fontWeight: 700, letterSpacing: -4 }}>Know what to study next.</div>
+        <div style={{ fontSize: 28, color: "#FFFFFF" }}>A calmer place to plan Cambridge IGCSE revision.</div>
       </div>
       <div style={{ fontSize: 20, borderTop: "1px solid #FEF0F0", paddingTop: 20 }}>Cambridge International only</div>
     </div>,

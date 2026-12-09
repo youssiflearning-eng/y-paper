@@ -1,0 +1,3 @@
+import Link from "next/link";
+import { MotionShowcase } from "@/components/ui/MotionShowcase";
+export default function MotionPage(){return <main className="v3-design"><div className="v3-design-inner"><Link className="v3-text-button" href="/design">← Design system</Link><p className="v3-kicker">DESIGN SYSTEM / MOTION</p><h1>Motion with a reason.</h1><p className="v3-muted">Compare a task completing at each motion level.</p><MotionShowcase/><section><h2>Timing scale</h2><p>0 · 80 · 120 · 180 · 240 · 320 · 420 · 560 milliseconds</p><p className="v3-muted">Focus and errors are immediate. Motion never delays an action.</p></section></div></main>}
