@@ -28,6 +28,8 @@ export type MarkResult = {
   lostCount: number;
   differsCount: number;
   markedAt: number;
+  /** true when the page was marked against the paper's own mark scheme */
+  usedScheme?: boolean;
 };
 
 function hash(str: string): number {

@@ -52,6 +52,8 @@ export function PaperPage({
   onPages,
   onCanvas,
   onFail,
+  onRatio,
+  ratioHint,
   label,
 }: {
   paper: Paper;
@@ -59,11 +61,14 @@ export function PaperPage({
   onPages?: (n: number) => void;
   onCanvas?: (canvas: HTMLCanvasElement | null) => void;
   onFail?: () => void;
+  /** the page's own height/width, so a stack of pages reserves the right height */
+  onRatio?: (ratio: number) => void;
+  ratioHint?: number;
   label?: string;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [ratio, setRatio] = useState(1.414);
+  const [ratio, setRatio] = useState(ratioHint ?? 1.414);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [width, setWidth] = useState(0);
 
@@ -97,7 +102,9 @@ export function PaperPage({
         if (cancelled) return;
 
         const base = pdfPage.getViewport({ scale: 1 });
-        if (Math.abs(base.height / base.width - ratio) > 0.01) setRatio(base.height / base.width);
+        const shape = base.height / base.width;
+        if (Math.abs(shape - ratio) > 0.01) setRatio(shape);
+        onRatio?.(shape);
 
         const dpr = Math.min(2, typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
         const scale = (width * dpr) / base.width;

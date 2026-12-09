@@ -692,12 +692,22 @@
   font-weight: 700;
   letter-spacing: -0.1px;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ws-bar__meta {
   font-size: 11.5px;
   color: var(--indigo-60);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws-bar__paper {
+  flex: none;
 }
 
 .ws-bar__right {
@@ -776,6 +786,17 @@
   background-image: repeating-linear-gradient(to bottom, transparent 0 5px, rgba(23, 12, 121, 0.08) 5px 6px);
 }
 
+.thumb.has-ink::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--indigo);
+}
+
 .thumb.is-active {
   border-color: var(--indigo);
   background: var(--mint-tint);
@@ -810,16 +831,25 @@
   scroll-behavior: smooth;
 }
 
+/* every page of the paper, one under the other, on one scroll */
+.ws-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 22px;
+  flex: none;
+  max-width: 100%;
+}
+
 .ws-paper {
   position: relative;
-  width: min(720px, 100%);
+  width: 100%;
   height: fit-content;
   background: #fff;
   border: 1.5px solid var(--wash-12);
   border-radius: 4px;
   box-shadow: 0 22px 50px -40px rgba(23, 12, 121, 0.55);
   overflow: hidden;
-  touch-action: none;
 }
 
 .ws-paper__inner {
@@ -871,6 +901,49 @@
   margin-top: 8px;
   border-radius: 3px;
   background-image: repeating-linear-gradient(to bottom, transparent 0 31px, rgba(23, 12, 121, 0.1) 31px 32px);
+}
+
+.ws-canvas.is-text {
+  cursor: text;
+}
+
+.ws-textedit {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  transform: translateY(-2px);
+}
+
+.ws-textedit__input {
+  width: 100%;
+  padding: 2px 6px;
+  border: 1.5px dashed var(--line-30);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--indigo);
+  font-family: var(--font-hand);
+  font-weight: 700;
+  line-height: 1.12;
+  outline: none;
+  box-shadow: 0 6px 18px -12px rgba(23, 12, 121, 0.6);
+}
+
+.ws-textedit__input:focus {
+  border-color: var(--indigo);
+}
+
+.ws-textedit__input::placeholder {
+  color: var(--line-30);
+}
+
+.ws-textedit__hint {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--indigo-60);
+  padding-left: 2px;
 }
 
 .ws-canvas {
@@ -1533,12 +1606,20 @@
 
   .ws-phone-tools .tool {
     flex: 1;
+    min-width: 0;
     height: 34px;
-    font-size: 10px;
+    padding: 0 4px;
+    font-size: 9px;
+    letter-spacing: 0.02em;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
+  .ws-phone-tools .tool svg {
+    flex: none;
   }
 
   .ws-phone-bar {

@@ -1,5 +1,6 @@
 "use client";
 
+import { drawText, INK } from "./hand";
 import type { Stroke } from "./store";
 
 /**
@@ -18,12 +19,16 @@ export function strokesToPng(strokes: Stroke[], width = 1024, height = 1448): st
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, height);
 
-  ctx.strokeStyle = "#170c79";
+  ctx.strokeStyle = INK;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
   for (const stroke of strokes) {
     const pts = stroke.points ?? [];
+    if (stroke.t) {
+      drawText(ctx, stroke.t, pts[0]?.x ?? 0.08, pts[0]?.y ?? 0.08, width, height);
+      continue;
+    }
     if (pts.length < 2) continue;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1];
@@ -62,16 +67,20 @@ export function pageToPng(base: HTMLCanvasElement | null, strokes: Stroke[], wid
     ctx.drawImage(base, 0, 0, width, height);
   }
 
-  ctx.strokeStyle = "#170c79";
+  ctx.strokeStyle = INK;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const stroke of strokes) {
     const pts = stroke.points ?? [];
     if (!pts.length) continue;
+    if (stroke.t) {
+      drawText(ctx, stroke.t, pts[0].x, pts[0].y, width, height);
+      continue;
+    }
     if (pts.length === 1) {
       ctx.beginPath();
       ctx.arc(pts[0].x * width, pts[0].y * height, Math.max(1, (1.6 + (pts[0].p ?? 0.5) * 3.2) * (width / 720)) / 2, 0, Math.PI * 2);
-      ctx.fillStyle = "#170c79";
+      ctx.fillStyle = INK;
       ctx.fill();
       continue;
     }

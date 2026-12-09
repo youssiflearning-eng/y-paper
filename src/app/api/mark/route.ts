@@ -18,6 +18,8 @@ type Incoming = {
   paper?: { code?: string; subject?: string; session?: string; number?: number; variant?: number };
   page?: number;
   questions?: IncomingQuestion[];
+  /** the official scheme, read as text from the paper's own mark scheme PDF */
+  markScheme?: string;
   image?: string;
 };
 
@@ -42,6 +44,8 @@ function instruction(input: Incoming): string {
     })
     .join("\n\n");
 
+  const scheme = (input.markScheme ?? "").trim().slice(0, 20_000);
+
   return [
     "You are a Cambridge IGCSE examiner marking one handwritten page.",
     `Paper ${paper.code ?? ""} ${paper.number ? `paper ${paper.number}` : ""} variant ${paper.variant ?? ""}, ${paper.session ?? ""}, page ${input.page ?? 1}.`,
@@ -50,14 +54,23 @@ function instruction(input: Incoming): string {
     "",
     questions
       ? `Questions on this page:\n${questions}`
-      : "The questions are printed on the page in the image. Read each printed question and its mark allowance, then mark the student's writing for it.",
+      : "The questions are printed on the page in the image. Read each printed question and its mark allowance, then match it to the same question in the official mark scheme below, then mark the student's writing for it.",
     "",
+    scheme
+      ? [
+          "The official mark scheme for this paper is below, exactly as Cambridge printed it. Mark against its wording: a mark is earned only by a point it states, and where it lists acceptable alternatives, accept any of them.",
+          "",
+          scheme,
+          "",
+        ].join("\n")
+      : "The official mark scheme could not be read for this paper, so use the standard examiner points for these questions and say plainly in the tip when a judgement is examiner-style rather than scheme wording.",
     "Mark each question against its mark scheme points. Award a point only for a statement that earns it; do not award for restating the question, for a crossed out answer, or for a blank.",
+    "Give one row for every question that has an answer space on this page, in the order it is printed, including a question the student left blank (state \"unmarked\", awarded 0). Put the mark allowance printed beside the question in \"marks\", and a few words of the printed question in \"question\".",
     'Set state to "full" when all marks are earned, "lost" when some are, "zero" when the answer is present but earns nothing, "differs" when the answer contradicts the mark scheme in a way that costs the mark (for example the wrong form or the wrong direction), and "unmarked" when there is no writing at all.',
     "Never invent writing the student did not do. If the image is unclear for a question, say so in the tip and use state \"lost\" with the marks you can defend.",
     "",
     "Reply with JSON only, in this shape:",
-    '{"rows":[{"number":1,"awarded":2,"state":"full","yourAnswer":"what they wrote, briefly","schemeSays":"the scheme line that earned or lost the mark","why":"one sentence on the decision","costYou":"what the lost mark cost, empty when full","model":"the model answer, one or two sentences","tip":"one line of advice","points":[{"text":"mark scheme point","awarded":true}]}]}',
+    '{"rows":[{"number":1,"marks":3,"question":"the printed question, briefly","awarded":2,"state":"lost","yourAnswer":"what they wrote, briefly","schemeSays":"the scheme line that earned or lost the mark","why":"one sentence on the decision","costYou":"what the lost mark cost, empty when full","model":"the model answer, one or two sentences","tip":"one line of advice","points":[{"text":"mark scheme point","awarded":true}]}]}',
   ].join("\n");
 }
 
@@ -70,7 +83,41 @@ function coerce(input: Incoming, raw: unknown): MarkResult {
     if (Number.isFinite(n)) byNumber.set(n, row);
   }
 
-  const rows: MarkRow[] = (input.questions ?? []).map((q) => {
+  type Spec = {
+    number: number;
+    title: string;
+    prompt: string;
+    marks: number;
+    modelText?: string;
+    options?: string[];
+  };
+
+  // On a real paper nothing structured is sent: the questions are printed on the
+  // page, so the model returns them as it read them. Every row it returns is a
+  // question with an answer space, with its printed mark allowance.
+  const specs: Spec[] =
+    input.questions && input.questions.length
+      ? input.questions.map((q) => ({
+          number: q.number,
+          title: q.title,
+          prompt: q.prompt,
+          marks: q.marks,
+          modelText: q.model,
+          options: q.options,
+        }))
+      : [...byNumber.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([number, row]) => {
+            const marks = Math.max(1, Math.min(20, Number(row.marks) || Number(row.awarded) || 1));
+            return {
+              number,
+              title: `Question ${number}`,
+              prompt: String(row.question ?? ""),
+              marks,
+            };
+          });
+
+  const rows: MarkRow[] = specs.map((q) => {
     const got = byNumber.get(q.number) ?? {};
     const awarded = Math.max(0, Math.min(q.marks, Number(got.awarded) || 0));
     const stateRaw = String(got.state ?? "");
@@ -96,7 +143,7 @@ function coerce(input: Incoming, raw: unknown): MarkResult {
       state,
       points,
       costYou: String(got.costYou ?? ""),
-      model: String(got.model ?? q.model ?? ""),
+      model: String(got.model ?? q.modelText ?? ""),
       tip: String(got.tip ?? ""),
       yourAnswer: got.yourAnswer ? String(got.yourAnswer) : undefined,
       schemeSays: got.schemeSays ? String(got.schemeSays) : undefined,
@@ -112,6 +159,7 @@ function coerce(input: Incoming, raw: unknown): MarkResult {
     rows,
     total,
     available,
+    usedScheme: Boolean((input.markScheme ?? "").trim()),
     lostCount: rows.filter((r) => r.state === "lost" || r.state === "zero").length,
     differsCount: rows.filter((r) => r.state === "differs").length,
     markedAt: Date.now(),

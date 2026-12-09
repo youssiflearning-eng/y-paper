@@ -1,13 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { drawText, INK, loadHand } from "@/lib/hand";
 import type { Stroke } from "@/lib/store";
-
-const INK = "#170C79";
 
 function paint(ctx: CanvasRenderingContext2D, stroke: Stroke, size: { w: number; h: number }) {
   const pts = stroke.points;
   if (!pts.length) return;
+
+  // a typed answer: one note, drawn in the same hand as the pen
+  if (stroke.t) {
+    drawText(ctx, stroke.t, pts[0].x, pts[0].y, size.w, size.h);
+    return;
+  }
+
   ctx.strokeStyle = INK;
   ctx.fillStyle = INK;
   ctx.lineCap = "round";
@@ -36,18 +42,29 @@ function paint(ctx: CanvasRenderingContext2D, stroke: Stroke, size: { w: number;
   ctx.stroke();
 }
 
+/** The box a typed note covers, so the eraser can take the whole note. */
+function textBox(ctx: CanvasRenderingContext2D, note: { text: string; size: number }, size: { w: number; h: number }) {
+  const sizePx = Math.max(9, note.size * size.w);
+  ctx.font = `700 ${Math.round(sizePx)}px "Caveat Variable", "Caveat", cursive`;
+  const lines = note.text.split(/\r?\n/);
+  const width = Math.max(...lines.map((l) => ctx.measureText(l).width), 1);
+  return { w: width, h: Math.max(1, lines.length) * sizePx * 1.12 };
+}
+
 export function InkCanvas({
   strokes,
   onChange,
   tool,
   disabled,
   onStrokeEnd,
+  onPlaceText,
 }: {
   strokes: Stroke[];
   onChange: (next: Stroke[]) => void;
-  tool: "pen" | "eraser";
+  tool: "pen" | "eraser" | "text";
   disabled?: boolean;
   onStrokeEnd?: () => void;
+  onPlaceText?: (point: { x: number; y: number }) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -86,6 +103,17 @@ export function InkCanvas({
     return () => ro.disconnect();
   }, []);
 
+  // the handwriting face has to be in the document before a typed note is drawn
+  useEffect(() => {
+    let alive = true;
+    loadHand().then(() => {
+      if (alive) redraw();
+    });
+    return () => {
+      alive = false;
+    };
+  }, [redraw]);
+
   useEffect(() => {
     redraw();
   }, [strokes, redraw]);
@@ -116,12 +144,22 @@ export function InkCanvas({
     const radius = 14;
     const x = e.clientX;
     const y = e.clientY;
+    const ctx = canvasRef.current?.getContext("2d");
     const next = strokesRef.current.filter((s) => {
-      return !s.points.some((p) => {
+      const hit = s.points.some((p) => {
         const px = rect.left + p.x * rect.width;
         const py = rect.top + p.y * rect.height;
         return Math.hypot(px - x, py - y) < radius;
       });
+      if (hit) return false;
+      // a typed note is one object: touching any of it takes all of it
+      if (s.t && ctx) {
+        const box = textBox(ctx, s.t, { w: rect.width, h: rect.height });
+        const left = rect.left + (s.points[0]?.x ?? 0) * rect.width;
+        const top = rect.top + (s.points[0]?.y ?? 0) * rect.height;
+        return !(x >= left - 4 && x <= left + box.w + 8 && y >= top - 4 && y <= top + box.h + 8);
+      }
+      return true;
     });
     if (next.length !== strokesRef.current.length) onChange(next);
   };
@@ -133,6 +171,10 @@ export function InkCanvas({
     if (tool === "eraser") {
       erasing.current = true;
       eraseAt(e);
+      return;
+    }
+    if (tool === "text") {
+      onPlaceText?.(point(e));
       return;
     }
     drawing.current = true;
@@ -189,16 +231,16 @@ export function InkCanvas({
   return (
     <canvas
       ref={canvasRef}
-      className="ws-canvas"
+      className={`ws-canvas ${tool === "text" ? "is-text" : ""}`}
       style={disabled ? { cursor: "default", pointerEvents: "none" } : undefined}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={up}
-      onPointerLeave={(e) => {
+      onPointerLeave={() => {
         if (drawing.current) up();
       }}
-      aria-label="Write your answer here with a finger or a pen"
+      aria-label="Write your answer here with a finger, a pen, or the keyboard"
     />
   );
 }

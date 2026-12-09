@@ -29,6 +29,12 @@ export type Stroke = {
   q: number;
   w: number;
   points: { x: number; y: number; p: number }[];
+  /**
+   * A typed answer instead of a drawn one. It is anchored at points[0] and
+   * drawn in the same handwriting as the pen, at one fixed size, so a laptop
+   * answer and a written one look like the same page in the marking image.
+   */
+  t?: { text: string; size: number };
 };
 
 export type MarkedRecord = {

@@ -96,6 +96,31 @@ export function PenIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+export function HandIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden>
+      <path
+        d="M6.6 9.4V5.1a1.2 1.2 0 0 1 2.4 0v3.5m0-.4V3.9a1.2 1.2 0 0 1 2.4 0v4.6m0-.3V4.7a1.2 1.2 0 0 1 2.4 0v6.1c0 3-1.9 5.2-4.7 5.2-2.4 0-3.6-1.1-4.7-3.2L3.3 9.6a1.2 1.2 0 0 1 2-1.3l1.3 1.7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function TextIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden>
+      <path d="M3.6 4.2h12.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M10 4.2v11.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M7.2 15.8h5.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function EraserIcon({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden>

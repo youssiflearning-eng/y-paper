@@ -157,6 +157,13 @@ export function RailHeader({
           {unmarked ? `– / ${result.available}` : `${displayTotal ?? result.total} / ${result.available}`}
         </span>
       </div>
+      {!unmarked && (
+        <p className="rail-head__source">
+          {result.usedScheme
+            ? "Marked against this paper’s own mark scheme"
+            : "Marked on examiner judgement — no mark scheme could be read"}
+        </p>
+      )}
       <div className="rail-head__segments" aria-hidden>
         {result.rows.map((r) => (
           <span

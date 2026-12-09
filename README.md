@@ -19,9 +19,15 @@ page and credits.
   variant 2 only in Feb/March, as Cambridge publishes them), every session from
   May/June 2026 back to Oct/Nov 2019. Browse by subject, filter by year, session and
   paper, or search a code.
-- **The workspace** — a page of printed, Cambridge-style questions with a real ink
-  canvas (pen, eraser, undo, zoom, palm rejection through pointer type), credits in the
-  top bar, the confirm panel in its own mint space, and the waiting card while marking.
+- **The workspace** — the real question paper opened inside the app, every page stacked
+  one under the other so you scroll the whole paper instead of picking pages, with an ink
+  canvas per sheet: pen (pressure through pointer type), typed answers in the same
+  handwriting at one fixed size, eraser, undo, move and zoom. Pages away from the one you
+  are on are drawn only when you reach them. Credits in the top bar, the confirm panel in
+  its own mint space, and the waiting card while marking.
+- **Marking against the paper's own scheme** — before a page is marked, its mark scheme
+  PDF is read as text and sent with the page image, so the model marks against the wording
+  Cambridge printed. When a scheme cannot be read the app says so on the corrections.
 - **The mark rail** — one row per question with all five states (full, lost, no marks,
   differs from the mark scheme, not marked yet), several rows open at once, the total in
   handwriting, "only lost marks", and identical rows on the marked page. Nothing is ever
