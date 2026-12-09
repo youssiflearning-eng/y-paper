@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// y-Paper's Cloud Storage.
+//
+// A student's files live under their own uid. The question paper and the mark
+// scheme are theirs to put in and to take away; the marked PDF is written by
+// the server and can only be read.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /users/{uid}/papers/{paperId}/source.pdf {
+      allow read, write: if isOwner(uid);
+    }
+
+    match /users/{uid}/papers/{paperId}/mark-scheme.pdf {
+      allow read, write: if isOwner(uid);
+    }
+
+    match /users/{uid}/papers/{paperId}/export.pdf {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    match /users/{uid}/{allPaths=**} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+  }
+}

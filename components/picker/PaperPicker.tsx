@@ -1,54 +1,63 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  CODES,
   SESSIONS,
   SUBJECTS,
   YEARS,
-  codeBySlug,
-  componentTitle,
+  componentsFor,
   paperPath,
   sessionName,
+  subjectBySlug,
+  type SessionSlug,
+  type SubjectSlug,
 } from '@/lib/catalogue';
-import type { SessionSlug, SubjectSlug } from '@/lib/catalogue';
-
-interface Mine {
-  code: string;
-  year: number;
-  session: string;
-  component: string;
-}
+import { listPapers } from '@/lib/firebase/store';
 
 /**
  * Four steps on one screen: subject, year, session, paper.
  *
  * The student never has to answer a question about themselves, and never has to
- * type anything: four taps is faster than typing.
+ * type anything: four taps is faster than typing. Every past paper of Biology,
+ * Physics and Chemistry is in here.
  */
-export function PaperPicker({ mine }: { mine: Mine[] }) {
+export function PaperPicker({ uid }: { uid: string }) {
   const router = useRouter();
   const [subject, setSubject] = useState<SubjectSlug | null>(null);
   const [year, setYear] = useState<number | null>(null);
   const [session, setSession] = useState<SessionSlug | null>(null);
+  const [mine, setMine] = useState<Set<string>>(new Set());
 
-  const codes = useMemo(
-    () => (subject ? CODES.filter((c) => c.subject === subject) : []),
-    [subject],
+  useEffect(() => {
+    let cancelled = false;
+    listPapers(uid)
+      .then((papers) => {
+        if (cancelled) return;
+        setMine(
+          new Set(
+            papers.map(
+              (paper) =>
+                `${paper.meta.code}|${paper.meta.year}|${paper.meta.session}|${paper.meta.component}`,
+            ),
+          ),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [uid]);
+
+  const chosen = subject ? subjectBySlug(subject) : undefined;
+  const components = useMemo(
+    () => (chosen && session ? componentsFor(chosen.code, session) : []),
+    [chosen, session],
   );
 
-  const brought = useMemo(() => {
-    const set = new Set<string>();
-    for (const item of mine) {
-      set.add(`${item.code}|${item.year}|${item.session}|${item.component}`);
-    }
-    return set;
-  }, [mine]);
-
-  const open = (code: string, component: string) => {
-    if (!year || !session) return;
-    router.push(paperPath({ code, year, session, component }));
+  const open = (component: string) => {
+    if (!chosen || !year || !session) return;
+    router.push(paperPath({ code: chosen.code, year, session, component }));
   };
 
   return (
@@ -72,10 +81,11 @@ export function PaperPicker({ mine }: { mine: Mine[] }) {
                 setSession(null);
               }}
             >
-              {item.name}
+              {item.name} <span className="chip--quiet">{item.code}</span>
             </button>
           ))}
         </div>
+        {chosen ? <p className="step__blurb">{chosen.blurb}</p> : null}
       </section>
 
       <section className="step">
@@ -132,44 +142,38 @@ export function PaperPicker({ mine }: { mine: Mine[] }) {
           {session ? null : <span className="step__hint">pick a session first</span>}
         </div>
         <div className="step__body" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-          {codes.map((code) => (
-            <div key={code.code} style={{ marginBottom: 8 }}>
-              <p className="paper-row__meta" style={{ margin: '0 0 6px' }}>
-                {code.name} · {code.code}
-              </p>
-              {code.components.map((component) => {
-                const key = `${code.code}|${year}|${session}|${component.slug}`;
-                const has = brought.has(key);
-                return (
-                  <button
-                    key={component.slug}
-                    type="button"
-                    className="paper-row"
-                    style={{ marginBottom: 6 }}
-                    disabled={!year || !session}
-                    onClick={() => open(code.code, component.slug)}
-                  >
-                    <span className="paper-row__title">{component.title}</span>
-                    <span className="paper-row__meta">
-                      {has ? 'your paper' : year && session ? `${year} · ${sessionName(session)}` : '—'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-          {subject && codes.length === 0 ? (
-            <p className="paper-row__meta">No papers in this subject yet.</p>
+          {components.map((component) => {
+            const key = `${chosen?.code}|${year}|${session}|${component.slug}`;
+            const has = mine.has(key);
+            return (
+              <button
+                key={component.slug}
+                type="button"
+                className="paper-row"
+                disabled={!year || !session}
+                onClick={() => open(component.slug)}
+              >
+                <span className="paper-row__title">{component.title}</span>
+                <span className="paper-row__meta">
+                  {has
+                    ? 'your paper'
+                    : year && session
+                      ? `${component.marks} marks · ${component.minutes} min · ${year} ${sessionName(session)}`
+                      : '—'}
+                </span>
+              </button>
+            );
+          })}
+          {chosen && session && components.length === 0 ? (
+            <p className="paper-row__meta">No papers in this session.</p>
           ) : null}
-          {!subject ? (
-            <p className="paper-row__meta">Pick a subject to see the papers.</p>
-          ) : null}
+          {!chosen ? <p className="paper-row__meta">Pick a subject to see the papers.</p> : null}
         </div>
       </section>
 
       <p className="visually-hidden">
-        {subject
-          ? `Showing papers for ${SUBJECTS.find((s) => s.slug === subject)?.name}.`
+        {chosen
+          ? `Showing papers for ${chosen.name}, code ${chosen.code}.`
           : 'Showing every subject.'}
       </p>
     </div>

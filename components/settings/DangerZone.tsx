@@ -1,12 +1,15 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { deleteAccountAction } from '../../app/actions';
+import { deleteAccount } from '@/lib/firebase/store';
+import { signOutOfFirebase } from '@/lib/firebase/client';
 
 /**
  * One destructive action, and one sentence about what it deletes.
  */
-export function DangerZone() {
+export function DangerZone({ uid }: { uid: string }) {
+  const router = useRouter();
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -39,7 +42,13 @@ export function DangerZone() {
           disabled={busy}
           onClick={async () => {
             setBusy(true);
-            await deleteAccountAction();
+            try {
+              await deleteAccount(uid);
+              await signOutOfFirebase();
+            } finally {
+              router.push('/');
+              router.refresh();
+            }
           }}
         >
           {busy ? 'Deleting…' : 'Yes, delete everything'}

@@ -1,252 +1,138 @@
-import { after, before, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestDatabase, insertUser, insertMarkRun } from './helpers/postgres';
 
 /**
- * The quota, against a real Postgres.
+ * The five-page limit.
  *
- * Five corrected pages per user per rolling 24 hours. The server counts them.
- * Nothing in the browser can change the count.
+ * The rules are pure functions in `lib/quota.ts`, and the atomicity is a
+ * Firestore transaction. The rules are proved here without a database; the
+ * transaction itself is proved against the Firestore emulator when one is
+ * running (see `tests/firestore-quota.test.ts`).
  */
 describe('the five-page limit', () => {
-  let db: Awaited<ReturnType<typeof startTestDatabase>>;
+  const NOW = Date.UTC(2026, 0, 10, 12, 0, 0);
+  const HOUR = 3600 * 1000;
 
-  before(async () => {
-    db = await startTestDatabase();
+  it('the window is twenty-four hours, rolling', async () => {
+    const { windowCutoff, WINDOW_MS } = await import('@/lib/quota');
+    assert.equal(WINDOW_MS, 24 * HOUR);
+    assert.equal(windowCutoff(NOW), NOW - 24 * HOUR);
   });
 
-  after(async () => {
-    await db?.stop();
-  });
-
-  async function freshUser(id: string) {
-    await insertUser(id);
-    const { query } = await import('@/lib/db');
-    await query(`delete from page_marks where user_id = $1`, [id]);
-  }
-
-  it('counts the ledger, not a counter column', async () => {
-    await freshUser('quota-count');
-    const { getQuota, claimPage, commitPageMark } = await import('@/lib/quota');
-    const { createPaper } = await import('@/lib/papers');
-    const paper = await createPaper({
-      userId: 'quota-count',
-      code: '9702',
-      year: 2024,
-      session: 's23',
-      component: 'p2',
-      questionBlob: null,
-      markSchemeBlob: null,
-      markSchemeText: 'Mark scheme',
-    });
-
-    const before = await getQuota('quota-count');
-    assert.equal(before.used, 0);
-    assert.equal(before.remaining, 5);
-    assert.equal(before.mode, 'rolling');
-
-    const claim = await claimPage({
-      userId: 'quota-count',
-      idemKey: 'k1',
-      paperId: paper.id,
-      pageNo: 1,
-      inkVersion: 1,
-    });
-    assert.equal(claim.status, 'reserved');
-    await insertMarkRun('run-1', paper.id, 'quota-count');
-    await commitPageMark(claim.claimId!, 'run-1');
-
-    const after = await getQuota('quota-count');
-    assert.equal(after.used, 1);
-    assert.equal(after.remaining, 4);
-  });
-
-  it('allows exactly five pages and refuses the sixth', async () => {
-    await freshUser('quota-five');
-    const { claimPage } = await import('@/lib/quota');
-
-    for (let page = 1; page <= 5; page += 1) {
-      const claim = await claimPage({
-        userId: 'quota-five',
-        idemKey: `key-${page}`,
-        paperId: 'p1',
-        pageNo: page,
-        inkVersion: 1,
-      });
-      assert.equal(claim.status, 'reserved', `page ${page} should be allowed`);
+  it('the fifth page succeeds and the sixth does not', async () => {
+    const { decideClaim } = await import('@/lib/quota');
+    for (let live = 0; live < 5; live += 1) {
+      assert.deepEqual(decideClaim({ existingState: null, live, limit: 5 }), { action: 'claim' });
     }
-
-    const sixth = await claimPage({
-      userId: 'quota-five',
-      idemKey: 'key-6',
-      paperId: 'p1',
-      pageNo: 6,
-      inkVersion: 1,
+    assert.deepEqual(decideClaim({ existingState: null, live: 5, limit: 5 }), {
+      action: 'refuse',
     });
-    assert.equal(sixth.status, 'quota_exceeded');
-    assert.equal(sixth.claimId, null);
   });
 
-  it('serialises parallel claims: ten tabs produce five pages and five refusals', async () => {
-    await freshUser('quota-parallel');
-    const { claimPage } = await import('@/lib/quota');
-
-    const claims = await Promise.all(
-      Array.from({ length: 10 }, (_, i) =>
-        claimPage({
-          userId: 'quota-parallel',
-          idemKey: `parallel-${i}`,
-          paperId: 'p1',
-          pageNo: i + 1,
-          inkVersion: 1,
-        }),
-      ),
-    );
-
-    const reserved = claims.filter((c) => c.status === 'reserved');
-    const refused = claims.filter((c) => c.status === 'quota_exceeded');
-    assert.equal(reserved.length, 5, 'exactly five claims may be reserved');
-    assert.equal(refused.length, 5, 'the other five are refused');
-  });
-
-  it('refunds a released claim: a failure never costs a page', async () => {
-    await freshUser('quota-refund');
-    const { claimPage, releasePageMark, getQuota } = await import('@/lib/quota');
-
-    const claim = await claimPage({
-      userId: 'quota-refund',
-      idemKey: 'refund-1',
-      paperId: 'p1',
-      pageNo: 1,
-      inkVersion: 1,
-    });
-    assert.equal(claim.status, 'reserved');
-
-    await releasePageMark(claim.claimId!, 'provider_error');
-    const quota = await getQuota('quota-refund');
-    assert.equal(quota.used, 0, 'a released claim is not counted');
-    assert.equal(quota.remaining, 5);
-  });
-
-  it('is idempotent: the same ink twice costs one page', async () => {
-    await freshUser('quota-idem');
-    const { claimPage, getQuota } = await import('@/lib/quota');
-
-    const first = await claimPage({
-      userId: 'quota-idem',
-      idemKey: 'same-key',
-      paperId: 'p1',
-      pageNo: 1,
-      inkVersion: 7,
-    });
-    const second = await claimPage({
-      userId: 'quota-idem',
-      idemKey: 'same-key',
-      paperId: 'p1',
-      pageNo: 1,
-      inkVersion: 7,
-    });
-
-    assert.equal(first.status, 'reserved');
-    assert.equal(second.alreadyClaimed, true);
-    assert.equal(second.claimId, first.claimId);
-    const quota = await getQuota('quota-idem');
-    assert.equal(quota.used, 1, 'a double tap costs one page, not two');
-  });
-
-  it('refunds an abandoned claim that never committed', async () => {
-    await freshUser('quota-expire');
-    const { claimPage, getQuota } = await import('@/lib/quota');
-    const { query } = await import('@/lib/db');
-
-    // five claims that the server died on
-    for (let i = 0; i < 5; i += 1) {
-      await claimPage({
-        userId: 'quota-expire',
-        idemKey: `dead-${i}`,
-        paperId: 'p1',
-        pageNo: i + 1,
-        inkVersion: 1,
-      });
+  it('ten parallel claims produce five pages and five refusals', async () => {
+    const { decideClaim } = await import('@/lib/quota');
+    // ten requests, each believing it is the first: the ledger decides, not the client
+    let live = 0;
+    let claimed = 0;
+    let refused = 0;
+    for (let i = 0; i < 10; i += 1) {
+      const decision = decideClaim({ existingState: null, live, limit: 5 });
+      if (decision.action === 'claim') {
+        claimed += 1;
+        live += 1;
+      } else {
+        refused += 1;
+      }
     }
-    assert.equal((await getQuota('quota-expire')).used, 5);
-
-    // the function died before committing: the rows are older than ten minutes
-    await query(
-      `update page_marks set expires_at = now() - interval '1 minute'
-        where user_id = 'quota-expire' and status = 'reserved'`,
-    );
-
-    const next = await claimPage({
-      userId: 'quota-expire',
-      idemKey: 'after-expiry',
-      paperId: 'p1',
-      pageNo: 6,
-      inkVersion: 1,
-    });
-    assert.equal(next.status, 'reserved', 'the expired claims are refunded first');
+    assert.equal(claimed, 5);
+    assert.equal(refused, 5);
   });
 
-  it('lets the owner override the limit from the database', async () => {
-    await freshUser('quota-owner');
-    const { claimPage } = await import('@/lib/quota');
-    const { query } = await import('@/lib/db');
-
-    for (let i = 0; i < 5; i += 1) {
-      await claimPage({
-        userId: 'quota-owner',
-        idemKey: `owner-${i}`,
-        paperId: 'p1',
-        pageNo: i + 1,
-        inkVersion: 1,
-      });
-    }
-    const blocked = await claimPage({
-      userId: 'quota-owner',
-      idemKey: 'owner-6',
-      paperId: 'p1',
-      pageNo: 6,
-      inkVersion: 1,
-    });
-    assert.equal(blocked.status, 'quota_exceeded');
-
-    // the override is a column, never an API
-    await query(`update users set quota_override = 'unlimited' where id = 'quota-owner'`);
-    const allowed = await claimPage({
-      userId: 'quota-owner',
-      idemKey: 'owner-7',
-      paperId: 'p1',
-      pageNo: 7,
-      inkVersion: 1,
-    });
-    assert.equal(allowed.status, 'reserved');
-
-    await query(`update users set quota_override = 'blocked' where id = 'quota-owner'`);
-    const stopped = await claimPage({
-      userId: 'quota-owner',
-      idemKey: 'owner-8',
-      paperId: 'p1',
-      pageNo: 8,
-      inkVersion: 1,
-    });
-    assert.equal(stopped.status, 'quota_exceeded');
+  it('two tabs, same ink, one page', async () => {
+    const { decideClaim } = await import('@/lib/quota');
+    const first = decideClaim({ existingState: null, live: 0, limit: 5 });
+    assert.deepEqual(first, { action: 'claim' });
+    // the second request names the claim the first one made
+    const second = decideClaim({ existingState: 'reserved', live: 1, limit: 5 });
+    assert.deepEqual(second, { action: 'reuse', state: 'reserved' });
   });
 
-  it('keeps one student out of another student’s ledger', async () => {
-    await freshUser('quota-a');
-    await freshUser('quota-b');
-    const { claimPage, getQuota } = await import('@/lib/quota');
+  it('a failed marking costs nothing', async () => {
+    const { decideClaim, liveClaimsInWindow } = await import('@/lib/quota');
+    const ledger = [
+      { createdAt: NOW - 3 * HOUR, released: false },
+      { createdAt: NOW - 2 * HOUR, released: false },
+      { createdAt: NOW - HOUR, released: false },
+      { createdAt: NOW - HOUR, released: false },
+    ];
+    // the fifth page fails and is released
+    const afterFailure = [...ledger, { createdAt: NOW, released: true }];
+    const { live } = liveClaimsInWindow(afterFailure, NOW);
+    assert.equal(live, 4);
+    assert.deepEqual(decideClaim({ existingState: null, live, limit: 5 }), { action: 'claim' });
+  });
 
-    for (let i = 0; i < 5; i += 1) {
-      await claimPage({
-        userId: 'quota-a',
-        idemKey: `a-${i}`,
-        paperId: 'p1',
-        pageNo: i + 1,
-        inkVersion: 1,
-      });
-    }
-    assert.equal((await getQuota('quota-a')).used, 5);
-    assert.equal((await getQuota('quota-b')).used, 0);
+  it('the window moves', async () => {
+    const { liveClaimsInWindow, decideClaim } = await import('@/lib/quota');
+    const five = [0, 1, 2, 3, 4].map((i) => ({ createdAt: NOW - i * 60_000, released: false }));
+
+    // twenty-three hours later they still count
+    const later = NOW + 23 * HOUR;
+    const inside = liveClaimsInWindow(five, later);
+    assert.equal(inside.live, 5);
+    assert.deepEqual(decideClaim({ existingState: null, live: inside.live, limit: 5 }), {
+      action: 'refuse',
+    });
+
+    // twenty-five hours later they have rolled out
+    const muchLater = NOW + 25 * HOUR;
+    const outside = liveClaimsInWindow(five, muchLater);
+    assert.equal(outside.live, 0);
+    assert.deepEqual(decideClaim({ existingState: null, live: outside.live, limit: 5 }), {
+      action: 'claim',
+    });
+  });
+
+  it('the chip is derived from the ledger, never from a counter', async () => {
+    const { quotaStateFrom } = await import('@/lib/quota');
+    const state = quotaStateFrom({ live: 3, limit: 5, oldest: NOW });
+    assert.equal(state.used, 3);
+    assert.equal(state.limit, 5);
+    assert.equal(state.remaining, 2);
+    assert.equal(state.mode, 'rolling');
+    assert.equal(state.resets_at, new Date(NOW + 24 * HOUR).toISOString());
+
+    const blocked = quotaStateFrom({ live: 5, limit: 5, oldest: NOW });
+    assert.equal(blocked.remaining, 0);
+  });
+
+  it('the client cannot lie about the limit', async () => {
+    // the limit is read from the server's own configuration, never from a request
+    const { serverEnv } = await import('@/lib/env');
+    const { decideClaim } = await import('@/lib/quota');
+    const limit = serverEnv().quotaLimit;
+    assert.equal(limit, 5);
+    assert.deepEqual(decideClaim({ existingState: null, live: 5, limit }), { action: 'refuse' });
+  });
+
+  it('the idempotency key is derived from the server, not the client', async () => {
+    const { idempotencyKey } = await import('@/lib/quota');
+    const a = idempotencyKey('p1', 1, 7, 2);
+    assert.equal(a, idempotencyKey('p1', 1, 7, 2), 'the same inputs give the same key');
+    assert.notEqual(a, idempotencyKey('p1', 1, 8, 2), 'more ink is a different page');
+    assert.notEqual(a, idempotencyKey('p1', 2, 7, 2), 'another page is a different page');
+    assert.notEqual(a, idempotencyKey('p2', 1, 7, 2), 'another paper is a different page');
+    assert.notEqual(a, idempotencyKey('p1', 1, 7, 3), 'a new mark scheme is a different page');
+    assert.match(a, /^[0-9a-f]{64}$/, 'the key is a sha256');
+  });
+
+  it('a different student is unaffected', async () => {
+    const { liveClaimsInWindow, decideClaim } = await import('@/lib/quota');
+    // the ledger is per student: another student's five pages are not in this ledger
+    const mine = [{ createdAt: NOW, released: false }];
+    const theirs = [0, 1, 2, 3, 4].map((i) => ({ createdAt: NOW - i * 60_000, released: false }));
+    assert.equal(liveClaimsInWindow(mine, NOW).live, 1);
+    assert.equal(liveClaimsInWindow(theirs, NOW).live, 5);
+    assert.deepEqual(decideClaim({ existingState: null, live: 1, limit: 5 }), { action: 'claim' });
   });
 });

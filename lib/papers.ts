@@ -1,166 +1,83 @@
-import { one, query } from './db';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { marksCol, pageMetaRef, paperDoc, papersCol } from './db';
 
 /**
- * Everything the server owns: the papers a student has brought, the ink he has
- * written on them, the marking runs, and the quota ledger.
+ * The student's own papers, in Firestore.
+ *
+ * A paper is a document under the student's own uid, so the security rules can
+ * say "your own, and nobody else's" in one line, and the server can still read
+ * it with the service account when it needs to.
  */
-export interface PaperRow {
+export interface PaperRecord {
   id: string;
-  user_id: string;
   code: string;
   year: number;
   session: string;
   component: string;
-  question_blob: string | null;
-  mark_scheme_blob: string | null;
-  mark_scheme_text: string | null;
-  mark_scheme_version: number;
-  created_at: string;
-}
-
-export interface InkOp {
-  kind: 'stroke' | 'erase';
-  page: number;
-  points: [number, number][];
-  color?: string;
-  width?: number;
-  tool?: string;
-}
-
-export interface InkOpRow {
-  id: string;
-  page_no: number;
-  version: number;
-  ops: InkOp[];
-}
-
-export interface MarkRunRow {
-  id: string;
-  paper_id: string;
-  page_no: number;
-  status: string;
-  spec: unknown;
-  total_awarded: string | null;
-  total_max: string | null;
-  export_blob: string | null;
-  qa: unknown;
-  created_at: string;
-}
-
-export async function findPaper(
-  userId: string,
-  ref: { code: string; year: number; session: string; component: string },
-): Promise<PaperRow | null> {
-  return one<PaperRow>(
-    `select * from papers
-      where user_id = $1 and code = $2 and year = $3 and session = $4 and component = $5`,
-    [userId, ref.code, ref.year, ref.session, ref.component],
-  );
-}
-
-export async function getPaper(userId: string, paperId: string): Promise<PaperRow | null> {
-  return one<PaperRow>(`select * from papers where id = $1 and user_id = $2`, [paperId, userId]);
-}
-
-export async function listPapers(userId: string): Promise<PaperRow[]> {
-  return query<PaperRow>(`select * from papers where user_id = $1 order by created_at desc`, [userId]);
-}
-
-export async function createPaper(input: {
-  userId: string;
-  code: string;
-  year: number;
-  session: string;
-  component: string;
-  questionBlob: string | null;
-  markSchemeBlob: string | null;
+  title: string;
+  /** Where the question paper lives in Cloud Storage. */
+  sourcePath: string | null;
+  /** Where the marked PDF lives in Cloud Storage. */
+  exportPath: string | null;
+  /** The mark scheme text, when the student brought one. */
   markSchemeText: string | null;
-}): Promise<PaperRow> {
-  const id = `p_${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`;
-  // Ten columns, nine placeholders: mark_scheme_version is written literally.
-  // A new paper starts at version 1; re-uploading a mark scheme for the same
-  // paper bumps the version, which is what invalidates the old marking.
-  const rows = await query<PaperRow>(
-    `insert into papers (id, user_id, code, year, session, component,
-                         question_blob, mark_scheme_blob, mark_scheme_text, mark_scheme_version)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1)
-     on conflict (user_id, code, year, session, component)
-       do update set question_blob = excluded.question_blob,
-                     mark_scheme_blob = excluded.mark_scheme_blob,
-                     mark_scheme_text = excluded.mark_scheme_text,
-                     mark_scheme_version = papers.mark_scheme_version + 1
-     returning *`,
-    [
-      id,
-      input.userId,
-      input.code,
-      input.year,
-      input.session,
-      input.component,
-      input.questionBlob,
-      input.markSchemeBlob,
-      input.markSchemeText,
-    ],
-  );
-  return rows[0];
+  markSchemeVersion: number;
+  pageCount: number | null;
+  createdAt: number;
+  updatedAt: number;
 }
 
-export async function deletePaper(userId: string, paperId: string): Promise<PaperRow | null> {
-  const paper = await getPaper(userId, paperId);
-  if (!paper) return null;
-  await query(`delete from papers where id = $1 and user_id = $2`, [paperId, userId]);
-  return paper;
-}
-
-/** The ink op log for one page, oldest first. */
-export async function getInkOps(
-  userId: string,
-  paperId: string,
-  pageNo: number,
-): Promise<InkOpRow[]> {
-  return query<InkOpRow>(
-    `select id, page_no, version, ops from ink_ops
-      where user_id = $1 and paper_id = $2 and page_no = $3
-      order by version asc`,
-    [userId, paperId, pageNo],
-  );
-}
-
-export async function getInkVersion(
-  userId: string,
-  paperId: string,
-  pageNo: number,
-): Promise<number> {
-  const rows = await query<{ version: string | null }>(
-    `select max(version) as version from ink_ops
-      where user_id = $1 and paper_id = $2 and page_no = $3`,
-    [userId, paperId, pageNo],
-  );
-  return Number(rows[0]?.version ?? '0');
-}
-
-export async function appendInkOps(input: {
-  userId: string;
+export interface MarkRun {
+  id: string;
   paperId: string;
-  pageNo: number;
-  baseVersion: number;
-  ops: InkOp[];
-}): Promise<number> {
-  const version = input.baseVersion + 1;
-  await query(
-    `insert into ink_ops (id, paper_id, user_id, page_no, version, ops)
-     values ($1, $2, $3, $4, $5, $6::jsonb)
-     on conflict (paper_id, page_no, version) do nothing`,
-    [
-      `i_${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
-      input.paperId,
-      input.userId,
-      input.pageNo,
-      version,
-      JSON.stringify(input.ops),
-    ],
-  );
-  return version;
+  page: number;
+  spec: unknown;
+  totalAwarded: number;
+  totalMax: number;
+  qa: unknown;
+  exportPath: string | null;
+  createdAt: number;
+}
+
+function numberOr(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function toPaper(id: string, data: Record<string, unknown> | undefined): PaperRecord {
+  const row = data ?? {};
+  return {
+    id,
+    code: String(row.code ?? ''),
+    year: numberOr(row.year, 0),
+    session: String(row.session ?? ''),
+    component: String(row.component ?? ''),
+    title: String(row.title ?? ''),
+    sourcePath: typeof row.sourcePath === 'string' ? row.sourcePath : null,
+    exportPath: typeof row.exportPath === 'string' ? row.exportPath : null,
+    markSchemeText: typeof row.markSchemeText === 'string' ? row.markSchemeText : null,
+    markSchemeVersion: numberOr(row.markSchemeVersion, 0),
+    pageCount: typeof row.pageCount === 'number' ? row.pageCount : null,
+    createdAt: numberOr(row.createdAt, 0),
+    updatedAt: numberOr(row.updatedAt, 0),
+  };
+}
+
+export async function getPaper(userId: string, paperId: string): Promise<PaperRecord | null> {
+  const snapshot = await paperDoc(userId, paperId).get();
+  if (!snapshot.exists) return null;
+  return toPaper(snapshot.id, snapshot.data());
+}
+
+export async function listPapers(userId: string): Promise<PaperRecord[]> {
+  const snapshot = await papersCol(userId).get();
+  return snapshot.docs.map((doc) => toPaper(doc.id, doc.data()));
+}
+
+/** The ink version of a page. The mark route refuses a stale one. */
+export async function getInkVersion(userId: string, paperId: string, page: number): Promise<number> {
+  const snapshot = await pageMetaRef(userId, paperId, page).get();
+  if (!snapshot.exists) return 0;
+  return numberOr(snapshot.get('version'), 0);
 }
 
 export async function saveMarkRun(input: {
@@ -173,52 +90,60 @@ export async function saveMarkRun(input: {
   totalMax: number;
   qa: unknown;
 }): Promise<void> {
-  await query(
-    `insert into mark_runs (id, paper_id, user_id, page_no, status, spec,
-                            total_awarded, total_max, qa)
-     values ($1, $2, $3, $4, 'done', $5::jsonb, $6, $7, $8::jsonb)
-     on conflict (id) do update set spec = excluded.spec`,
-    [
-      input.id,
-      input.paperId,
-      input.userId,
-      input.pageNo,
-      JSON.stringify(input.spec),
-      input.totalAwarded,
-      input.totalMax,
-      JSON.stringify(input.qa ?? null),
-    ],
-  );
+  await marksCol(input.userId, input.paperId).doc(input.id).set({
+    page: input.pageNo,
+    spec: input.spec,
+    totalAwarded: input.totalAwarded,
+    totalMax: input.totalMax,
+    qa: input.qa,
+    createdAt: FieldValue.serverTimestamp(),
+  });
 }
 
-export async function listMarkRuns(
+export async function setRunExport(
   userId: string,
   paperId: string,
-): Promise<MarkRunRow[]> {
-  return query<MarkRunRow>(
-    `select * from mark_runs where user_id = $1 and paper_id = $2 order by created_at asc`,
-    [userId, paperId],
+  runId: string,
+  exportPath: string,
+): Promise<void> {
+  await marksCol(userId, paperId).doc(runId).set(
+    { exportPath, updatedAt: FieldValue.serverTimestamp() },
+    { merge: true },
   );
 }
 
-export async function getMarkRun(userId: string, runId: string): Promise<MarkRunRow | null> {
-  return one<MarkRunRow>(`select * from mark_runs where id = $1 and user_id = $2`, [runId, userId]);
-}
-
-export async function setRunExport(runId: string, pathname: string): Promise<void> {
-  await query(`update mark_runs set export_blob = $2 where id = $1`, [runId, pathname]);
-}
-
-/** The most recent marked export for a paper, if the worker has produced one. */
-export async function getLatestExport(
+export async function getMarkRun(
   userId: string,
   paperId: string,
-): Promise<string | null> {
-  const row = await one<{ export_blob: string | null }>(
-    `select export_blob from mark_runs
-      where user_id = $1 and paper_id = $2 and export_blob is not null
-      order by created_at desc limit 1`,
-    [userId, paperId],
-  );
-  return row?.export_blob ?? null;
+  runId: string,
+): Promise<MarkRun | null> {
+  const snapshot = await marksCol(userId, paperId).doc(runId).get();
+  if (!snapshot.exists) return null;
+  const row = snapshot.data() ?? {};
+  const created = row.createdAt as Timestamp | undefined;
+  return {
+    id: snapshot.id,
+    paperId,
+    page: numberOr(row.page, 0),
+    spec: row.spec ?? null,
+    totalAwarded: numberOr(row.totalAwarded, 0),
+    totalMax: numberOr(row.totalMax, 0),
+    qa: row.qa ?? null,
+    exportPath: typeof row.exportPath === 'string' ? row.exportPath : null,
+    createdAt: created && typeof created.toMillis === 'function' ? created.toMillis() : 0,
+  };
+}
+
+/** The run a claim produced, if it produced one. */
+export async function getMarkRunByClaim(
+  userId: string,
+  paperId: string,
+  claimId: string,
+): Promise<MarkRun | null> {
+  const { claimsCol } = await import('./db');
+  const claim = await claimsCol(userId).doc(claimId).get();
+  if (!claim.exists) return null;
+  const runId = claim.get('runId');
+  if (typeof runId !== 'string' || runId.length === 0) return null;
+  return getMarkRun(userId, paperId, runId);
 }

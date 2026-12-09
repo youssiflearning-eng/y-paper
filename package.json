@@ -10,15 +10,14 @@
     "sample": "node scripts/make-sample.mjs",
     "worker": "cd worker && uvicorn app:app --host 0.0.0.0 --port 8080",
     "test": "tsx --test tests/*.test.ts",
-    "test:db": "tsx --test tests/quota.test.ts tests/marking.test.ts"
+    "test:db": "tsx --test tests/quota.test.ts tests/marking.test.ts",
+    "test:firebase": "firebase emulators:exec --only firestore \"tsx --test tests/firestore-quota.test.ts\""
   },
   "dependencies": {
-    "@auth/pg-adapter": "^1.11.3",
-    "@vercel/blob": "^2.9.0",
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.6.0",
     "next": "^15.5.29",
-    "next-auth": "^5.0.0-beta.32",
     "pdfjs-dist": "^4.10.38",
-    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
@@ -26,10 +25,8 @@
   "devDependencies": {
     "@fontsource/gochi-hand": "^5.3.1",
     "@types/node": "^22.20.7",
-    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "embedded-postgres": "^19.0.0-beta.20",
     "sharp": "^0.35.6",
     "tsx": "^4.23.15",
     "typescript": "5.7"

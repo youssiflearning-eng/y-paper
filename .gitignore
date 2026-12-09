@@ -14,4 +14,3 @@ worker/.venv/
 worker/fonts/*.ttf.tmp
 .DS_Store
 public/pdf.worker.min.mjs
-.test-pgdata/

@@ -1,55 +1,75 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { extractPdfTextFromBlob } from './pdf';
+import { savePaper, uploadPaperFile } from '@/lib/firebase/store';
 
 interface Props {
+  uid: string;
+  paperId: string;
   code: string;
   year: number;
   session: string;
   component: string;
+  title: string;
+  onDone: () => void;
 }
 
 /**
  * Bring the paper.
  *
- * The student supplies the question paper and its mark scheme. Nothing is
- * downloaded from anywhere: the files go into a private store and every read
- * goes through a route that checks ownership.
+ * The student supplies his own question paper. The file goes into his own
+ * private space in Cloud Storage and the rules make sure nobody else can read
+ * it. Nothing is downloaded from anywhere, and no mark scheme is required: with
+ * one, the marks follow the mark scheme exactly; without one, Y-Paper AI marks
+ * from the question and the mark scheme it knows.
  */
-export function BringPaper({ code, year, session, component }: Props) {
-  const router = useRouter();
+export function BringPaper({
+  uid,
+  paperId,
+  code,
+  year,
+  session,
+  component,
+  title,
+  onDone,
+}: Props) {
   const [question, setQuestion] = useState<File | null>(null);
   const [markScheme, setMarkScheme] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
-    if (!question || !markScheme) return;
+    if (!question) return;
     setBusy(true);
     setError(null);
     try {
-      const blob = new Blob([await markScheme.arrayBuffer()], { type: 'application/pdf' });
-      const markSchemeText = await extractPdfTextFromBlob(blob);
+      const sourcePath = await uploadPaperFile(uid, paperId, question, 'source');
 
-      const form = new FormData();
-      form.append('code', code);
-      form.append('year', String(year));
-      form.append('session', session);
-      form.append('component', component);
-      form.append('markSchemeText', markSchemeText);
-      form.append('question', question, question.name);
-      form.append('markScheme', markScheme, markScheme.name);
-
-      const response = await fetch('/api/paper-file', { method: 'POST', body: form });
-      if (!response.ok) {
-        const payload = await response.json().catch(() => null);
-        throw new Error(payload?.detail || 'The files could not be saved.');
+      let markSchemeText: string | null = null;
+      let markSchemeVersion = 0;
+      if (markScheme) {
+        await uploadPaperFile(uid, paperId, markScheme, 'mark-scheme');
+        const blob = new Blob([await markScheme.arrayBuffer()], { type: 'application/pdf' });
+        markSchemeText = await extractPdfTextFromBlob(blob);
+        markSchemeVersion = 1;
       }
-      router.refresh();
+
+      await savePaper(uid, paperId, {
+        code,
+        year,
+        session,
+        component,
+        title,
+        sourcePath,
+        markSchemeText,
+        markSchemeVersion,
+        pageCount: null,
+      });
+
+      onDone();
     } catch (cause) {
-      setError((cause as Error).message);
+      setError((cause as Error).message || 'The files could not be saved.');
     } finally {
       setBusy(false);
     }
@@ -65,11 +85,11 @@ export function BringPaper({ code, year, session, component }: Props) {
           accept="application/pdf,.pdf"
           onChange={(event) => setQuestion(event.target.files?.[0] ?? null)}
         />
-        <small>The paper you will write on. Up to 4 MB.</small>
+        <small>The paper you will write on. It stays in your own private space.</small>
       </div>
 
       <div className="form-field">
-        <label htmlFor="markScheme">The mark scheme (PDF)</label>
+        <label htmlFor="markScheme">The mark scheme (PDF, optional)</label>
         <input
           id="markScheme"
           type="file"
@@ -77,8 +97,8 @@ export function BringPaper({ code, year, session, component }: Props) {
           onChange={(event) => setMarkScheme(event.target.files?.[0] ?? null)}
         />
         <small>
-          The mark scheme is law: a point is only credited when the answer satisfies it, so Y-Paper
-          AI needs it.
+          The mark scheme is law: a point is only credited when the answer satisfies it, so with it
+          the marks are exact.
         </small>
       </div>
 
@@ -88,7 +108,7 @@ export function BringPaper({ code, year, session, component }: Props) {
         type="button"
         className="btn btn--primary"
         onClick={submit}
-        disabled={!question || !markScheme || busy}
+        disabled={!question || busy}
       >
         {busy ? 'Opening the paper…' : 'Open this paper'}
       </button>

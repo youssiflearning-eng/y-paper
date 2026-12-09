@@ -1,5 +1,5 @@
 import { after } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { userFromRequest } from '@/lib/auth';
 import { markPage, ProviderUnreadableError } from '@/lib/ai';
 import { buildMarkingPrompt } from '@/lib/ai/prompt';
 import { convertSpecToPoints } from '@/lib/marking/convert';
@@ -13,9 +13,16 @@ import {
   releasePageMark,
   retryAfterSeconds,
 } from '@/lib/quota';
-import { getInkVersion, getPaper, saveMarkRun, setRunExport } from '@/lib/papers';
-import { readPaperFileBytes, putPaperFile } from '@/lib/blob';
+import {
+  getInkVersion,
+  getMarkRunByClaim,
+  getPaper,
+  saveMarkRun,
+  setRunExport,
+} from '@/lib/papers';
+import { exportPath, readStorageBytes, writeStorageBytes } from '@/lib/storage';
 import { renderAnnotatedPdf } from '@/lib/worker';
+import { AdminUnavailableError } from '@/lib/db';
 import type { MarkingSpec } from '@/lib/marking/schema';
 
 export const runtime = 'nodejs';
@@ -43,19 +50,12 @@ export async function POST(
   const { paperId, page } = await params;
 
   // 1. authenticate the session
-  const session = await getSession();
-  if (!session?.user) {
+  const user = await userFromRequest(request);
+  if (!user) {
     return Response.json({ error: 'unauthenticated' }, { status: 401 });
   }
-  const userId = session.user.id;
+  const userId = user.id;
 
-  // 2. authorise: this paper belongs to this user
-  const paper = await getPaper(userId, paperId);
-  if (!paper) {
-    return Response.json({ error: 'forbidden' }, { status: 403 });
-  }
-
-  // 3. validate the request
   const pageNo = Number(page);
   if (!Number.isInteger(pageNo) || pageNo < 1 || pageNo > 200) {
     return Response.json({ error: 'bad_request', detail: 'page out of range' }, { status: 400 });
@@ -89,16 +89,24 @@ export async function POST(
   ) {
     return Response.json({ error: 'bad_request', detail: 'page size missing' }, { status: 400 });
   }
-  if (!paper.mark_scheme_text) {
-    return Response.json(
-      { error: 'bad_request', detail: 'this paper has no mark scheme yet' },
-      { status: 400 },
-    );
-  }
 
   const image = parseImageDataUrl(String(body.composite ?? ''));
   if (!image || image.bytes > MAX_COMPOSITE_BYTES) {
     return Response.json({ error: 'bad_request', detail: 'page image missing' }, { status: 400 });
+  }
+
+  let paper;
+  try {
+    // 2. authorise: this paper belongs to this user
+    paper = await getPaper(userId, paperId);
+  } catch (error) {
+    if (error instanceof AdminUnavailableError) {
+      return Response.json({ error: 'not_configured', refunded: true }, { status: 503 });
+    }
+    throw error;
+  }
+  if (!paper) {
+    return Response.json({ error: 'forbidden' }, { status: 403 });
   }
 
   // the ink version on the request must match the server's
@@ -111,7 +119,7 @@ export async function POST(
   }
 
   // 4. recompute the idempotency key on the server
-  const key = idempotencyKey(paperId, pageNo, inkVersion, paper.mark_scheme_version);
+  const key = idempotencyKey(paperId, pageNo, inkVersion, paper.markSchemeVersion);
   if (body.idempotencyKey && body.idempotencyKey !== key) {
     return Response.json(
       { error: 'bad_request', detail: 'idempotency key does not match the server' },
@@ -120,7 +128,15 @@ export async function POST(
   }
 
   // 5. claim the page
-  const claim = await claimPage({ userId, idemKey: key, paperId, pageNo, inkVersion });
+  let claim;
+  try {
+    claim = await claimPage({ userId, idemKey: key, paperId, pageNo, inkVersion });
+  } catch (error) {
+    if (error instanceof AdminUnavailableError) {
+      return Response.json({ error: 'not_configured', refunded: true }, { status: 503 });
+    }
+    throw error;
+  }
   if (claim.status === 'quota_exceeded') {
     const quota = await getQuota(userId);
     return Response.json(
@@ -137,7 +153,7 @@ export async function POST(
 
   if (claim.alreadyClaimed) {
     // the same ink was already claimed: hand back the run it produced
-    const existing = await waitForRun(claim.claimId);
+    const existing = await waitForRun(userId, paperId, claim.claimId);
     if (existing) {
       const quota = await getQuota(userId);
       return Response.json(
@@ -159,7 +175,7 @@ export async function POST(
     pageHeight,
     imageWidth: image.width,
     imageHeight: image.height,
-    markSchemeText: paper.mark_scheme_text ?? '',
+    markSchemeText: paper.markSchemeText ?? '',
   });
 
   let rawSpec: unknown;
@@ -171,7 +187,7 @@ export async function POST(
     });
     rawSpec = result.spec;
   } catch (error) {
-    await releasePageMark(claim.claimId, 'provider_error');
+    await releasePageMark(userId, claim.claimId, 'provider_error');
     console.error('[mark] provider failed:', (error as Error).message);
     const quota = await getQuota(userId);
     if (error instanceof ProviderUnreadableError) {
@@ -196,7 +212,7 @@ export async function POST(
   );
   const validation = validateMarkingSpec(converted);
   if (!validation.ok) {
-    await releasePageMark(claim.claimId, 'invalid_marking');
+    await releasePageMark(userId, claim.claimId, 'invalid_marking');
     console.error('[mark] invalid marking:', validation.detail);
     const quota = await getQuota(userId);
     return Response.json(
@@ -217,11 +233,11 @@ export async function POST(
     totalMax: validation.spec.total.max,
     qa: null,
   });
-  await commitPageMark(claim.claimId, runId);
+  await commitPageMark(userId, claim.claimId, runId);
 
   after(async () => {
     try {
-      await buildExport(paperId, userId, runId, validation.spec, pageNo);
+      await buildExport(userId, paperId, runId, validation.spec, pageNo, paper.sourcePath);
     } catch (error) {
       console.error('[mark] export job failed:', (error as Error).message);
     }
@@ -246,51 +262,39 @@ export async function POST(
 
 /** The annotated PDF is a bonus, never a blocker: the marks are already saved. */
 async function buildExport(
-  paperId: string,
   userId: string,
+  paperId: string,
   runId: string,
   spec: MarkingSpec,
   pageNo: number,
+  sourcePath: string | null,
 ): Promise<void> {
-  const paper = await getPaper(userId, paperId);
-  if (!paper?.question_blob) return;
-  const bytes = await readPaperFileBytes(paper.question_blob);
+  if (!sourcePath) return;
+  const bytes = await readStorageBytes(sourcePath);
   if (!bytes) return;
-  const result = await renderAnnotatedPdf(bytes, spec, `${paper.code} page ${pageNo}`);
-  const pathname = await putPaperFile(paperId, 'export', result.bytes, 'application/pdf');
-  await setRunExport(runId, pathname);
+  const result = await renderAnnotatedPdf(bytes, spec, `${paperId} page ${pageNo}`);
+  const path = exportPath(userId, paperId);
+  await writeStorageBytes(path, result.bytes, 'application/pdf');
+  await setRunExport(userId, paperId, runId, path);
 }
 
 /** Wait for the run of an already-claimed page. */
-async function waitForRun(claimId: string): Promise<unknown | null> {
+async function waitForRun(
+  userId: string,
+  paperId: string,
+  claimId: string,
+): Promise<unknown | null> {
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    const run = await getMarkRunByClaim(claimId);
-    if (run) return run;
+    const run = await getMarkRunByClaim(userId, paperId, claimId);
+    if (run) {
+      return {
+        id: run.id,
+        page: run.page,
+        spec: run.spec,
+        total: { awarded: run.totalAwarded, max: run.totalMax },
+      };
+    }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   return null;
-}
-
-async function getMarkRunByClaim(claimId: string): Promise<unknown | null> {
-  const { one } = await import('@/lib/db');
-  const row = await one<{
-    id: string;
-    page_no: number;
-    spec: unknown;
-    total_awarded: string | null;
-    total_max: string | null;
-  }>(
-    `select r.id, r.page_no, r.spec, r.total_awarded, r.total_max
-       from page_marks m
-       join mark_runs r on r.id = m.run_id
-      where m.id = $1`,
-    [claimId],
-  );
-  if (!row) return null;
-  return {
-    id: row.id,
-    page: row.page_no,
-    spec: row.spec,
-    total: { awarded: Number(row.total_awarded ?? 0), max: Number(row.total_max ?? 0) },
-  };
 }

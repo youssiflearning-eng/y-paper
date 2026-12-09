@@ -1,306 +1,322 @@
 # y-Paper
 
-Mark a paper, page by page.
+Choose a paper, write your answers on the page, and have it marked page by page.
 
 Three screens, and nothing else:
 
-| Route | What it is |
-|---|---|
-| `/` | The hero: the wordmark, one line, a live demonstration of a page being solved and then corrected, **Continue with Google** |
-| `/papers` | The picker: subject → year → session → paper |
-| `/p/[code]/[year]/[session]/[component]` | The workspace: the paper, the ink, **Mark this page**, the quota chip |
-| `/settings` | One item: delete my account and my papers |
-| `/api/*` | `auth`, `quota`, `mark`, `ink`, `paper-file` |
+| Route | What it is | Signed in? |
+|---|---|---|
+| `/` | The hero: the wordmark, one line, the demonstration on a tablet, **Continue with Google** | No |
+| `/papers` | The picker: subject → year → session → paper | Yes |
+| `/p/[code]/[year]/[session]/[component]` | The workspace: the paper, the ink, **Mark this page**, the quota chip, the correction on the right | Yes |
+| `/settings` | One item: delete my account and my papers | Yes |
+| `/api/*` | `/api/quota` and `/api/papers/[paperId]/pages/[page]/mark` | Yes |
 
-No dashboard, no progress page, no pricing, no streaks, no notebook, no search.
-The product gets smaller on purpose: **the product gets smaller, so the performance budgets get
-easier and the acceptance list gets shorter.**
+The platform is **Firebase**: Firebase Auth (Google only) for sign-in, Cloud
+Firestore for the student's papers, ink, marking runs and the quota ledger, and
+Cloud Storage for the question paper, the mark scheme and the marked PDF.
 
-The only name a student ever sees for the AI is **Y-Paper AI** (`lib/brand.ts`). No model name, no
-provider, no version — in the copy, the errors, the metadata or the marked PDF.
+The student-facing name for the AI is always **Y-Paper AI**. No provider, model
+or version appears in the interface, in the metadata, in the PDF, in the client
+bundle or in any accessible name. `lib/brand.ts` is the only place the name
+lives, and `tests/naming.test.ts` proves it.
 
 ---
 
-## 1. Run it locally
+## 1. What is already working, and what you have to add
+
+| Piece | State |
+|---|---|
+| The three screens, the landing hero, the picker, the workspace, the correction panel | Done |
+| Firebase Auth (Google), Firestore, Cloud Storage, the security rules | Done — needs your project enabled and the rules deployed |
+| The quota: five pages per rolling 24 hours, claimed atomically, refunded on failure | Done — needs the service account |
+| The marking model | **Needs one key from you** (section 5) |
+| The Python annotator worker | **Needs deploying from you** (section 6) |
+
+Nothing above needs a database you have to run, a bucket you have to create, or
+an OAuth application to register: the Firebase project `y-papers` already
+exists, and its web configuration is already in the deployment.
+
+---
+
+## 2. The Firebase project
+
+The project is `y-papers` (`https://console.firebase.google.com/project/y-papers`).
+
+### 2.1 Turn the services on
+
+1. **Authentication** → **Get started** → **Sign-in method** → **Google** → enable
+   it, and give it a support email and a public-facing name (`y-Paper`).
+   Nothing else is needed: the browser gets an OAuth client from the project
+   automatically, so there is no client id or client secret in this repository.
+2. **Firestore Database** → **Create database** → production mode.
+3. **Storage** → **Get started**. The bucket is `y-papers.firebasestorage.app`.
+4. **Authentication** → **Settings** → **Authorized domains** → add
+   `y-paper.vercel.app` and your own domain if you have one.
+
+### 2.2 The web configuration
+
+These six values are public by design — they are in every Firebase web app, and
+they are protected by the security rules rather than by secrecy. They are
+already set on the Vercel project:
+
+```
+NEXT_PUBLIC_FIREBASE_API_KEY
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+NEXT_PUBLIC_FIREBASE_PROJECT_ID
+NEXT_PUBLIC_FIREBASE_APP_ID
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+```
+
+For local development, copy `.env.example` to `.env.local` and fill them in from
+**Project settings** → **Your apps** → **Web app** → *SDK setup and
+configuration* → *Config*.
+
+### 2.3 The service account (this is what makes the quota trustworthy)
+
+The server has to be the record of the quota ledger, the marking runs and the
+marked PDF. A browser cannot be trusted with that, so the server signs in with a
+service account, and the service account bypasses the security rules.
+
+1. **Project settings** → **Service accounts** → **Generate new private key**
+   (the role `Firebase Admin` is enough, and it is already selected).
+2. Download the JSON file.
+3. Put it on the deployment as one variable — **not** in the repository:
+
+```bash
+# from the repository, with the Vercel CLI
+printf '%s' "$(cat /path/to/y-papers-xxxx.json)" \
+  | vercel env add FIREBASE_SERVICE_ACCOUNT_JSON --environment production,preview --sensitive --yes
+```
+
+   Or, if you prefer three variables instead of one blob:
+
+```bash
+printf '%s' 'firebase-adminsdk-xxxxx@y-papers.iam.gserviceaccount.com' \
+  | vercel env add FIREBASE_CLIENT_EMAIL --environment production,preview --sensitive --yes
+printf '%s' '-----BEGIN PRIVATE KEY-----\nMIIE...\n-----END PRIVATE KEY-----\n' \
+  | vercel env add FIREBASE_PRIVATE_KEY --environment production,preview --sensitive --yes
+```
+
+The code accepts either form (`lib/firebase/server.ts`). The private key is
+written with real `\n` line breaks; a key pasted as one long line is repaired
+automatically.
+
+Until the service account is there, the app still signs in, still writes, still
+marks nothing: the mark route answers `503` and the quota chip shows nothing
+rather than a guess.
+
+### 2.4 Deploy the rules
+
+The rules are the ownership policy: *your own, and nobody else's*. They are in
+`firestore.rules` and `storage.rules`.
+
+```bash
+npm i -g firebase-tools
+firebase login
+firebase use y-papers
+firebase deploy --only firestore:rules,storage
+```
+
+The browser may write the student's own papers, ink and files. It may **not**
+write the marking runs or the quota ledger: those are the server's record.
+
+---
+
+## 3. The quota: five pages per rolling 24 hours
+
+The limit is server-authoritative:
+
+- The count is derived from the ledger on every read (`GET /api/quota`), never
+  from a counter in the browser.
+- The claim happens inside one Firestore transaction
+  (`lib/quota.ts`), so ten parallel requests produce five pages and five `429`s.
+- A page that produced no marking — the model failed, or the answer did not
+  survive the validator — is moved out of the live ledger, so it costs nothing.
+- A repeated request with the same idempotency key returns the same claim
+  instead of a second one.
+- A request whose ink version is stale is refused with `409` before anything is
+  claimed.
+
+`QUOTA_LIMIT` (default `5`) is the only thing that sets the number, and it is
+read from the server's own configuration.
+
+---
+
+## 4. Local development
 
 ```bash
 npm install
-cp .env.example .env.local     # fill it in with the values from section 3
+cp .env.example .env.local     # fill in the six public values
 npm run dev                    # http://localhost:3000
 ```
 
-The database:
+Without a service account in `.env.local` the app runs, sign-in works, and the
+marking route answers `503`.
 
 ```bash
-createdb ypaper                 # or point DATABASE_URL at Neon (section 3.3)
-psql "$DATABASE_URL" -f db/migrations/0001_init.sql
+npm run typecheck   # both TypeScript projects
+npm test            # the whole suite
+npm run build       # the production build
 ```
 
-The migration creates the users table, the papers, the ink op log, the mark runs, **the quota
-ledger** (`page_marks`) and the `claim_page_mark()` function that enforces the five-pages-a-day
-limit inside one transaction under an advisory lock.
+The Python worker runs on its own:
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r worker/requirements.txt
+WORKER_TOKEN=$(openssl rand -hex 32) npm run worker
+```
 
 ---
 
-## 2. What is where
+## 5. Adding the AI
 
-```
-app/
-  page.tsx                              the hero
-  papers/page.tsx                       the picker
-  p/[code]/[year]/[session]/[component] the workspace
-  settings/page.tsx                     one destructive action
-  api/auth/[...nextauth]/route.ts       Google sign-in
-  api/quota/route.ts                    the chip's state
-  api/papers/[id]/pages/[page]/ink      the op log
-  api/papers/[id]/pages/[page]/mark     mark one page
-  api/paper-file/route.ts               upload and stream the student's own files
-lib/
-  brand.ts                              AI_NAME lives here and nowhere else
-  ai/                                   the marking adapters (server-side only)
-  marking/schema.ts                     the spec shape + the validator
-  quota.ts                              the ledger: claim, commit, release
-  db.ts, papers.ts, blob.ts, worker.ts  the server's side of things
-components/
-  hero/HeroDemo.tsx                     the demonstration (the product's own components)
-  mark/Overlay.tsx                      ONE renderer for a marked page (hero + workspace)
-  workspace/                            the viewer, the ink, the marking
-worker/                                 the Python annotator (FastAPI + PyMuPDF)
-db/migrations/0001_init.sql             the schema
-scripts/make-sample.mjs                 builds the hero's sample page + its fixture
-```
+Two things, and they are separate: **the model** reads the handwriting and
+scores each part, and **the worker** draws the marks onto the PDF. The student's
+page goes to the model; the student's paper never leaves the database it is
+already in, except as the one picture that is being marked.
 
-There is **not one public environment variable in this repository**: nothing configuration-shaped
-reaches the browser.
+### 5.1 The model key
 
----
+The marking model is called from the server only. The key never reaches the
+browser, never appears in a URL and is never logged.
 
-## 3. Adding the AI — the whole thing, step by step
-
-The product has **one** AI job: mark one page of a student's paper against its mark scheme, and
-return where the highlighter goes, what the handwritten score says, and what the feedback card
-says. Everything else in this document is plumbing.
-
-### 3.1 The marking key
-
-1. Open **aistudio.google.com** and sign in with the Google account that will own this project.
-2. Left sidebar → **Get API key** → **Create API key**.
-3. If it asks for a project, choose **Create new project** and name it `y-paper-marking`.
-4. Copy the key. It starts with `AIza` and is about 39 characters. **There is no trailing newline.**
-
-**Restrict it** so a leaked key cannot call anything else:
-
-- `console.cloud.google.com` → the same project → **APIs & Services** → **Credentials** → the key →
-  **API restrictions** → **Restrict key** → tick **Generative Language API** → Save.
-
-**Cap it**: **Billing** → **Budgets & alerts** → **Create budget** → scope it to the project →
-amount `$1` → alerts at 50 %, 90 %, 100 %.
-
-### 3.2 Where the key is used
-
-`lib/ai/providers/gemini.ts` is the only file that talks to the model. It reads
-`process.env.GEMINI_API_KEY` on the server, sends the page image and the prompt, and returns JSON.
-The browser never sees the key: the only request a student can watch is to `/api/mark`.
-
-The model name is one constant in the same file:
-
-```python
-# lib/ai/providers/gemini.ts
-export const MARKING_MODEL = 'gemini-2.5-flash';
-```
-
-Change it there and nowhere else.
-
-### 3.3 The other nine variables
-
-| # | Name | What it is for | Type | Environments |
-|---|---|---|---|---|
-| 1 | `GEMINI_API_KEY` | the marking model | **Secret** | Production, Preview |
-| 2 | `GOOGLE_CLIENT_ID` | Google sign-in | Config | Production, Preview |
-| 3 | `GOOGLE_CLIENT_SECRET` | Google sign-in | **Secret** | Production, Preview |
-| 4 | `AUTH_SECRET` | signs the session cookie | **Secret** | Production, Preview |
-| 5 | `AUTH_URL` | the public origin the callbacks are built from | Config | Production |
-| 6 | `DATABASE_URL` | Postgres: users, papers, ink, mark runs, the quota ledger | **Secret** | Production, Preview |
-| 7 | `WORKER_URL` | where the Python annotator lives (no trailing slash) | Config | Production, Preview |
-| 8 | `WORKER_TOKEN` | the shared secret between the app and the worker | **Secret** | Production, Preview |
-| 9 | `MARKING_PROVIDER` | which adapter to use: `gemini` | Config | Production, Preview |
-| 10 | `QUOTA_LIMIT` | pages per user per rolling 24 hours: `5` | Config | Production, Preview |
-
-**Google sign-in** — `console.cloud.google.com` → the `y-paper-marking` project → **Google Auth
-Platform** → **Clients** → **Create client** → application type **Web application** (a desktop
-client has no secret and you need one) → add the origins `https://<your-domain>` and
-`http://localhost:3000`, and the redirect URIs `https://<your-domain>/api/auth/callback/google`
-and `http://localhost:3000/api/auth/callback/google`. Copy the secret (`GOCSPX-…`) — it is shown
-once. Then **publish** the app: while it says *Testing*, everybody but your test users sees
-"Access blocked".
-
-**`AUTH_SECRET`** — generate it once and never regenerate it per deploy, or every deploy signs
-everyone out:
+1. **Google AI Studio** → **Get API key** → **Create API key**. If it asks for a
+   project, create one named `y-paper-marking`, so the key, the quota and the
+   budget sit together.
+2. **Copy the key once.** It starts with `AIza` and is about 39 characters. Do
+   not leave a space or a newline at the end — that is the single most common
+   cause of a key that "does not work".
+3. **Restrict it**: *Cloud console* → the same project → **APIs & Services** →
+   **Credentials** → the key → **API restrictions** → *Restrict key* → tick
+   **Generative Language API** → Save. A key that can call one API cannot be
+   used to spin up anything else if it leaks.
+4. **Cap it**: *Cloud console* → **Billing** → **Budgets & alerts** → **Create
+   budget** → amount `1` → alerts at 50%, 90%, 100%.
+5. Put it on the deployment:
 
 ```bash
-openssl rand -base64 32
+printf '%s' 'AIza...' | vercel env add GEMINI_API_KEY --environment production,preview --sensitive --yes
 ```
 
-**`DATABASE_URL`** — Vercel → **Storage** → **Marketplace** → **Neon** → Install, then read the
-injected values. The app reads `DATABASE_URL` (the **pooled** one). Run the migration against the
-**unpooled** one:
+`printf '%s'` and not `echo`: `echo` adds a newline, and a newline at the end of
+a key produces an error that reads like a permissions problem.
 
-```bash
-psql "$DATABASE_URL_UNPOOLED" -f db/migrations/0001_init.sql
-```
+Which adapter is used is one variable, `MARKING_PROVIDER` (default `gemini`).
+The adapter lives in `lib/ai/providers/`, and no provider name reaches the
+student: `lib/brand.ts` owns the only name they ever see.
 
-**File storage** — Vercel → **Storage** → **Blob** → create a store with **access: private**. A
-public store serves any file to anyone with the URL, which is exactly what an exam paper must
-never do. Every read goes through `/api/paper-file`, which checks ownership first.
+### 5.2 The worker: the marked PDF
 
-**The worker** — see section 4.
+`worker/` is a small FastAPI service that runs the annotator: it draws the
+highlight bands, writes the handwritten scores, puts the correction card on the
+page, and returns a QA report. It holds one secret, `WORKER_TOKEN`, and it
+refuses a request without it before it even looks at the body.
 
-### 3.4 Put them in Vercel
-
-Dashboard: Project → **Settings** → **Environment Variables** → add each one → tick **Production**
-and **Preview** → set the type → Save. Then **Deployments** → the newest → **Redeploy**, because a
-variable added now does not apply to a deployment that already exists.
-
-CLI (the `-` in `printf` is deliberate: `echo` adds a newline and a newline at the end of a key
-produces a 400 that reads like a permissions error):
-
-```bash
-printf '%s' 'AIza...'                        | vercel env add GEMINI_API_KEY        --environment production,preview --sensitive --yes
-printf '%s' '1234...apps.googleusercontent.com' | vercel env add GOOGLE_CLIENT_ID    --environment production,preview --type config --yes
-printf '%s' 'GOCSPX-...'                     | vercel env add GOOGLE_CLIENT_SECRET --environment production,preview --sensitive --yes
-printf '%s' "$(openssl rand -base64 32)"     | vercel env add AUTH_SECRET          --environment production,preview --sensitive --yes
-printf '%s' 'https://y-paper.vercel.app'     | vercel env add AUTH_URL             --environment production --type config --yes
-printf '%s' 'https://y-paper-marker.fly.dev' | vercel env add WORKER_URL           --environment production,preview --type config --yes
-printf '%s' "$(openssl rand -hex 32)"        | vercel env add WORKER_TOKEN         --environment production,preview --sensitive --yes
-printf '%s' 'gemini'                         | vercel env add MARKING_PROVIDER     --environment production,preview --type config --yes
-printf '%s' '5'                              | vercel env add QUOTA_LIMIT          --environment production,preview --type config --yes
-vercel env ls
-```
-
-`DATABASE_URL` is the one line you do not type: the Neon integration injects it.
-
-### 3.5 The first-run checklist
-
-1. The Google Cloud project `y-paper-marking` exists, with billing attached or the free tier active.
-2. The marking key exists, is restricted to one API, and has a `$1` budget alert.
-3. One `curl` to the model with that key returns 200.
-4. The OAuth client is type **Web application**, with both origins and both redirect URIs listed exactly.
-5. The OAuth app is **published**, not left in Testing.
-6. `AUTH_SECRET` is generated once and stored, never regenerated per deploy.
-7. Neon is connected, `DATABASE_URL` is present in Production and Preview, and the migration has run.
-8. The Blob store is **private**, and an uploaded file is not readable without a signed URL.
-9. The worker answers `GET /health` with 200 and a version string.
-10. `WORKER_TOKEN` is identical in the Fly secrets and in Vercel, with no whitespace on either side.
-11. All ten variables are present in **both** Production and Preview.
-12. A redeploy has happened since the last variable was added, and the deployed build marks one page end to end.
-
----
-
-## 4. The annotator worker (Fly.io)
-
-The worker draws the marked PDF: the highlighter with Multiply blending, the big handwritten
-`a/m` beside the printed marks box, the feedback cards with the model answer in a green box, and
-the total box at the top of page 1. It holds **one** secret and never sees a database credential
-or a model key.
+Deploy it anywhere that runs Python. On Fly.io:
 
 ```bash
 cd worker
-fly auth login
+fly launch --no-deploy --name y-paper-marker --region iad
 fly deploy
 fly secrets set WORKER_TOKEN=$(openssl rand -hex 32) -a y-paper-marker
 ```
 
-Put the **same** `WORKER_TOKEN` in Vercel (section 3.4). `WORKER_URL` is
-`https://y-paper-marker.fly.dev` with **no trailing slash**: a trailing slash turns every request
-into `//render` and the worker answers 404 while being perfectly healthy.
-
-Locally:
+Then give the web app the same token and the worker's address — **no trailing
+slash** on the address, because a trailing slash turns every request into
+`//render` and the worker answers 404:
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r worker/requirements.txt
-cd worker && WORKER_TOKEN=dev-token ../.venv/bin/uvicorn app:app --port 8080
+printf '%s' 'https://y-paper-marker.fly.dev' | vercel env add WORKER_URL --environment production,preview --type config --yes
+printf '%s' '<the same token>'                | vercel env add WORKER_TOKEN --environment production,preview --sensitive --yes
 ```
 
-The handwritten font (Gochi Hand) is committed at `worker/fonts/GochiHand-Regular.ttf`. If it is
-missing the worker falls back to Helvetica, and **a marked paper in Helvetica is not acceptable**.
+The marked PDF is a bonus, never a blocker: the marks are saved the moment the
+model answers, and the PDF is produced in the background afterwards.
+
+### 5.3 What the student sees
+
+Nothing about the model. The only two sentences a student can read about a
+marking failure are in `lib/brand.ts`:
+
+> Y-Paper AI is busy. Try again in a moment.
+
+> Y-Paper AI could not read that page. The page was not used up. Try again, or
+> mark it again with a little more writing on it.
+
+The privacy line on the landing page says the same thing without naming
+anything:
+
+> Marking sends a picture of the page to Y-Paper AI. A third-party AI service
+> reads the handwriting and scores each part.
 
 ---
 
-## 5. The five-pages-a-day limit
+## 6. The annotation
 
-**Five corrected pages per user per rolling 24 hours. The server counts them. Nothing in the
-browser can change the count.**
+The output of a marked page is fixed by the annotation specification, and the
+renderer in `worker/annotator.py` implements it:
 
-- The count is derived from the `page_marks` ledger on every read. There is no counter column and
-  no cron job.
-- The claim happens in `claim_page_mark()`, inside a transaction, under
-  `pg_advisory_xact_lock(hashtextextended(user_id))`. Ten parallel requests from ten tabs produce
-  five pages and five `429`s.
-- `unique (user_id, idem_key)` makes a double tap, a retry and two tabs on the same ink cost one page.
-- Every failure **releases** the claim: a page that produced no marking never costs a page.
-- A claim that was never committed expires after ten minutes and is refunded by the next claim.
-- The owner's override is a database column (`users.quota_override`), never an API, a header, a
-  cookie or an environment variable:
+- a multiply-blended band on **every written word** — `#99E58B` for credited
+  work, `#FFA6A6` for work that lost a mark;
+- the score written in the handwritten face at **22 pt** beside the printed mark
+  boxes, and the page total at **19 pt** on page 1;
+- a handwritten correction card with the issue, the model answer and the tip;
+- a QA report that fails the page if a band has no area, if a score does not
+  match the marks, if a card falls off the page, or if two bands collide.
 
-```sql
-update users set quota_override = 'unlimited' where id = '<user-id>';
-insert into admin_actions (actor, action, target, detail)
-values ('owner', 'quota_override', '<user-id>', 'unlimited');
+`npm test` runs the whole engine over a real PDF and asserts the QA passes with
+zero collisions.
+
+Inside the app the marks do **not** paint themselves over the student's
+writing: the correction arrives in its own column on the right, part by part.
+The bands and the handwritten scores are what the marked PDF carries.
+
+---
+
+## 7. The catalogue
+
+Every past paper of Biology, Physics and Chemistry is in the picker: the
+Cambridge International A Level codes `9702` (Physics), `9701` (Chemistry) and
+`9702` (Biology), from 2016 to 2026, in both the March/June and the
+October/November series, with the components that were sat in each session.
+
+The catalogue is **metadata only**. No Cambridge paper, mark scheme or examiner
+report is stored, fetched or rendered anywhere in this product: the student
+brings his own file for the paper he is working on, and that file is his, in his
+own private space in Cloud Storage.
+
+---
+
+## 8. The layout of the repository
+
+```
+app/            the three screens and the two API routes
+components/     the hero, the picker, the workspace, the correction panel, the quota chip
+lib/firebase/   the browser SDK, the admin SDK, and the student's own data
+lib/ai/         the prompt, the dispatch, the adapters
+lib/marking/    the marking schema, the validator, the image-to-PDF geometry
+lib/            the catalogue, the quota ledger, the papers, the storage paths
+worker/         the Python annotator and its FastAPI service
+tests/          the suite
+firestore.rules the ownership policy
+storage.rules   the ownership policy for the files
 ```
 
 ---
 
-## 6. The greps that must stay at zero
+## 9. Deploying
+
+The repository is the deployment: push the branch, and Vercel builds it.
 
 ```bash
-# 1. every user-facing surface
-#    (the only file in public/ is the vendored pdf.js worker, a build artifact:
-#     it is copied in by scripts/copy-pdf-worker.mjs and is not committed.
-#     Its two hits are the words "vertex" (a path vertex) and "llama" (inside
-#     another word) — not provider names.)
-grep -rniE --exclude=pdf.worker.min.mjs \
-  'gemini|google ai|aistudio|ai studio|generative language|vertex|openrouter|groq|z\.ai|glm-|cerebras|anthropic|claude|openai|gpt-|llama|mistral|hydrogen' \
-  app components messages locales public 2>/dev/null
-
-# 2. metadata and titles
-grep -rniE 'gemini|google ai|hydrogen|openrouter|anthropic|openai' \
-  app --include='layout.tsx' --include='manifest.json' --include='*.json' 2>/dev/null
-
-# 3. the built client bundle: the provider never ships to a browser
-grep -rl -iE 'gemini|hydrogen|openrouter|anthropic' .next/static 2>/dev/null
-
-# 4. the one place the name is defined
-grep -rn 'Y-Paper AI' lib/brand.ts
-
-# 5. no configuration-shaped variable reaches the browser
-grep -rniE 'public[_-]?(env|variable|prefix)' . --include='*.ts' --include='*.tsx' --include='*.mjs' \
-  2>/dev/null | grep -v node_modules | grep -v '^./tests/' 
-
-# 6. the removed features did not come back
-grep -rniE 'dashboard|streak|mistake log|planner|spaced|notebook|bookmark|pricing|testimonial|how it works|command palette|notification' \
-  app components lib 2>/dev/null
+git push origin <branch>
 ```
 
-`GEMINI_API_KEY` and `MARKING_PROVIDER` are read on the server and never rendered.
+Then set the variables from sections 2.3, 5.1 and 5.2 on the Vercel project, and
+**redeploy** — a variable added now does not apply to a deployment that already
+exists.
 
----
-
-## 7. What this build does not have
-
-Because the scope is three screens and one hero, these are deliberately absent, and each one was
-considered and dropped with the feature it served:
-
-| Not created | Would have been for |
-|---|---|
-| `CRON_SECRET` | a nightly quota reset — the window rolls by itself |
-| an email provider | digests, reminders, weekly reports — there is nothing to send |
-| analytics | funnels — there is one button and one flow |
-| `SENTRY_DSN` | error tracking — it would need a scrubber before it could be trusted with a page image |
-| Redis | rate limiting, streaks — the quota is a Postgres transaction |
-| a second model key | the fallback provider — the adapter exists; the key is created the day it is switched on |
-| Stripe | a paid tier — the five-page limit is a cost control, not a product tier |
-| a dedicated OCR key | scanned papers — the worker has its own OCR |
-| Google Drive / Calendar scopes | importing papers — neither feature exists |
-
-And one warning: do not add a session-replay or analytics script to the workspace route. A replay
-of a student's paper is a picture of an exam paper with his handwriting on it.
+The canonical address is `https://y-paper.vercel.app`.

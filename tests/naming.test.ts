@@ -38,8 +38,23 @@ const BANNED = [
 /** Files a student can read: copy, components, static assets. */
 const USER_FACING_DIRS = ['app', 'components', 'messages', 'locales', 'public'];
 
-/** The prefix that would put a secret in the browser. Assembled, not written. */
+/**
+ * The prefix that would put a secret in the browser. Assembled, not written.
+ *
+ * The Firebase web configuration is the one exception: it is public by design
+ * (it is in every Firebase web app) and it is protected by the security rules
+ * in `firestore.rules` and `storage.rules`, not by secrecy. Those six names are
+ * allowed; nothing else is.
+ */
 const PUBLIC_PREFIX = ['NEXT', 'PUBLIC'].join('_') + '_';
+const ALLOWED_PUBLIC = [
+  'NEXT_PUBLIC_FIREBASE_API_KEY',
+  'NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN',
+  'NEXT_PUBLIC_FIREBASE_PROJECT_ID',
+  'NEXT_PUBLIC_FIREBASE_APP_ID',
+  'NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID',
+  'NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET',
+];
 
 function walk(dir: string, out: string[] = []): string[] {
   let entries: string[];
@@ -99,14 +114,19 @@ describe('the AI has one name and it is Y-Paper AI', () => {
         file.includes(`${path.sep}node_modules${path.sep}`) ||
         file.includes(`${path.sep}.next${path.sep}`) ||
         file.includes(`${path.sep}.git${path.sep}`) ||
-        file.includes(`${path.sep}.test-pgdata${path.sep}`) ||
+        file.includes(`${path.sep}.firebase${path.sep}`) ||
         file.endsWith('.pdf')
       ) {
         continue;
       }
       const text = readFileSync(file, 'utf8');
       // the needle is built at runtime so this file does not contain it either
-      if (text.includes(PUBLIC_PREFIX)) hits.push(path.relative(process.cwd(), file));
+      if (!text.includes(PUBLIC_PREFIX)) continue;
+      const names = text.match(/NEXT_PUBLIC_[A-Z0-9_]+/g) ?? [];
+      const offending = names.filter((name) => !ALLOWED_PUBLIC.includes(name));
+      if (offending.length > 0) {
+        hits.push(`${path.relative(process.cwd(), file)}: ${[...new Set(offending)].join(', ')}`);
+      }
     }
     assert.deepEqual(hits, [], `a public variable is declared in: ${hits.join(', ')}`);
   });

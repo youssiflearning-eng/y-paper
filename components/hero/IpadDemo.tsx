@@ -17,9 +17,10 @@ const LINES = fixture.handwriting as HandwritingLine[];
 const SPEC = fixture.spec as MarkingSpec;
 const PAGE = fixture.page;
 
-const SOLVE_MS = 5500;
-const CORRECT_MS = 10000;
-const END_MS = 12000;
+/** The two beats: the handwriting, then the marks. */
+const SOLVE_MS = 4600;
+const CORRECT_MS = 4600;
+const END_MS = SOLVE_MS + CORRECT_MS + 1400;
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
@@ -48,7 +49,7 @@ function useHandFontFamily() {
   return family;
 }
 
-/** Measure a string in the handwritten face, in PDF points. */
+/** Measure a string in the handwritten face, in pixels. */
 function useMeasuredWidth(text: string, size: number, family: string) {
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -73,56 +74,61 @@ function useMeasuredWidth(text: string, size: number, family: string) {
 function HandwritingLineView({
   line,
   family,
+  scale,
   delay,
 }: {
   line: HandwritingLine;
   family: string;
+  scale: number;
   delay: number;
 }) {
-  const measured = useMeasuredWidth(line.text, line.size, family);
-  const ratio =
-    measured > 0 ? Math.min(1.4, Math.max(0.6, line.box.w / measured)) : 1;
-  const fontSize = line.size * ratio;
-  const duration = 2600;
+  const target = line.size * scale;
+  const measured = useMeasuredWidth(line.text, target, family);
+  const fit = measured > 0 ? Math.min(1.3, (line.box.w * scale) / measured) : 1;
+  const fontSize = target * fit;
   return (
     <>
       <div
         className="demo__inkline"
-        style={{
-          left: `${line.box.x}px`,
-          top: `${line.box.y}px`,
-          width: `${line.box.w}px`,
-          height: `${line.box.h}px`,
-          fontSize: `${fontSize}px`,
-          lineHeight: `${line.box.h}px`,
-          animationDelay: `${delay}ms`,
-          animationDuration: `${duration}ms`,
-        } as CSSProperties}
+        style={
+          {
+            left: `${line.box.x * scale}px`,
+            top: `${line.box.y * scale}px`,
+            width: `${line.box.w * scale}px`,
+            height: `${line.box.h * scale}px`,
+            fontSize: `${fontSize}px`,
+            lineHeight: `${line.box.h * scale}px`,
+            '--delay': `${delay}ms`,
+          } as CSSProperties
+        }
       >
         {line.text}
       </div>
       <div
         className="demo__pencil"
-        style={{
-          left: `${line.box.x}px`,
-          top: `${line.box.y + line.box.h * 0.35}px`,
-          animationDelay: `${delay}ms`,
-          animationDuration: `${duration}ms`,
-        } as CSSProperties}
+        style={
+          {
+            left: `${line.box.x * scale}px`,
+            top: `${(line.box.y + line.box.h * 0.35) * scale}px`,
+            '--w': `${line.box.w * scale}px`,
+            '--delay': `${delay}ms`,
+          } as CSSProperties
+        }
       />
     </>
   );
 }
 
 /**
- * The landing demonstration.
+ * The landing demonstration, on an iPad.
  *
- * It is the product's own components: the same overlay the workspace draws, the
- * same geometry, the same timings. It runs from a fixture in the repo, so it
- * paints in under a second, costs nothing and keeps working when the model is
+ * It is the product doing the two things it does, in the product's own
+ * components: a Physics question is answered in handwriting, the page is marked,
+ * and the marks come back. It runs from a fixture in the repo, so it paints in
+ * under a second, costs nothing and keeps working when the model is
  * rate-limited. No API call, no key, no network after the first paint.
  */
-export function HeroDemo() {
+export function IpadDemo() {
   const reduced = useReducedMotion();
   const family = useHandFontFamily();
   const pageRef = useRef<HTMLDivElement | null>(null);
@@ -133,13 +139,13 @@ export function HeroDemo() {
   const [paused, setPaused] = useState(false);
   const [started, setStarted] = useState(false);
 
-  // the page box drives the scale, so the hero and the viewer agree to the pixel
+  // the page drives the scale, so the ink and the marks agree with the paper
   useEffect(() => {
     const el = pageRef.current;
     if (!el) return;
     const update = () => {
-      const h = el.getBoundingClientRect().height;
-      if (h > 0) setScale(h / PAGE.height);
+      const width = el.getBoundingClientRect().width;
+      if (width > 0) setScale(width / PAGE.width);
     };
     update();
     const ro = new ResizeObserver(update);
@@ -193,7 +199,7 @@ export function HeroDemo() {
 
   useEffect(() => {
     if (reduced) return;
-    const id = window.setTimeout(() => setStarted(true), 60);
+    const id = window.setTimeout(() => setStarted(true), 120);
     return () => window.clearTimeout(id);
   }, [reduced]);
 
@@ -206,7 +212,7 @@ export function HeroDemo() {
   const phase = useMemo(() => {
     if (reduced && !started) return 'end';
     if (clock < SOLVE_MS) return 'writing';
-    if (clock < CORRECT_MS) return 'marking';
+    if (clock < SOLVE_MS + CORRECT_MS) return 'marking';
     return 'marked';
   }, [clock, reduced, started]);
 
@@ -214,58 +220,67 @@ export function HeroDemo() {
     if (reduced && !started) return 'The page, marked.';
     if (phase === 'writing') return 'Writing the answer…';
     if (phase === 'marking') return 'Marking this page…';
-    return 'Marked.';
+    return 'Marked — 3 of 5.';
   }, [phase, reduced, started]);
 
   const showReplay = reduced ? !started : clock >= END_MS;
 
   return (
     <div
-      ref={rootRef}
-      className={`demo ${phase === 'end' || (reduced && !started) ? 'is-end' : 'is-playing'}${
+      className={`ipad ${phase === 'end' || (reduced && !started) ? 'is-end' : 'is-playing'}${
         paused ? ' is-paused' : ''
       }`}
+      ref={rootRef}
     >
-      <div className="demo__card">
-        <div className="demo__frame">
-          <div className="demo__page" ref={pageRef}>
-            {/* the printed page — a y-Paper original, not a real paper */}
-            <img src={fixture.sample} alt="" width={PAGE.width} height={PAGE.height} />
-            <div className="demo__layer" key={run}>
-              {LINES.map((line, index) => (
-                <HandwritingLineView
-                  key={line.id}
-                  line={line}
-                  family={family}
-                  delay={400 + index * 2200}
-                />
-              ))}
-              <MarkOverlay spec={SPEC} scale={scale} animated />
+      <div className="ipad__device">
+        <span className="ipad__camera" aria-hidden="true" />
+        <div className="ipad__screen">
+          <div className="ipad__appbar">
+            <span className="ipad__brand">y-Paper</span>
+            <span className="ipad__chip">3 of 5 pages left today</span>
+          </div>
+
+          <div className="ipad__stage">
+            <div className="demo" style={{ '--solve-ms': `${SOLVE_MS}ms` } as CSSProperties}>
+              <div className="demo__page" ref={pageRef}>
+                {/* the printed page — a y-Paper original, not a real paper */}
+                <img src={fixture.sample} alt="" width={PAGE.width} height={PAGE.height} />
+                <div className="demo__layer" key={run}>
+                  {LINES.map((line, index) => (
+                    <HandwritingLineView
+                      key={line.id}
+                      line={line}
+                      family={family}
+                      scale={scale}
+                      delay={300 + index * 2000}
+                    />
+                  ))}
+                  <MarkOverlay spec={SPEC} scale={scale} animated />
+                </div>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="demo__toolbar">
-          <span className="demo__mark" aria-hidden="true">
-            Mark this page
-          </span>
-          <span className="demo__status" role="status">
-            {status}
-          </span>
-          {showReplay ? (
-            <button type="button" className="btn btn--ghost" onClick={replay}>
-              {reduced ? 'Play the correction' : 'Replay'}
-            </button>
-          ) : null}
+          <div className="ipad__dock">
+            <span className="ipad__button">Mark this page</span>
+            <span className="ipad__status" role="status">
+              {status}
+            </span>
+            {showReplay ? (
+              <button type="button" className="ipad__replay" onClick={replay}>
+                {reduced ? 'Play' : 'Replay'}
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
 
       <p className="visually-hidden">
-        A demonstration: a student writes an answer on a Physics question page, presses
-        Mark this page, and the page comes back marked — the credited line is highlighted
-        green, the line that lost a mark is highlighted red, a handwritten score of 2 out of 2
-        and a score of 1 out of 3 are written beside the printed mark boxes, and a feedback
-        card with the model answer appears in the blank space.
+        A demonstration on a tablet: a student writes an answer on a Physics question page,
+        presses Mark this page, and the page comes back marked — the credited line is highlighted
+        green, the line that lost a mark is highlighted red, a handwritten score of 2 out of 2 and
+        a score of 1 out of 3 are written beside the printed mark boxes, and a feedback card with
+        the model answer appears in the blank space.
       </p>
     </div>
   );

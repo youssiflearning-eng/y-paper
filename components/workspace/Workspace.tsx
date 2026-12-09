@@ -2,11 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy, PageViewport } from 'pdfjs-dist';
-import { MarkOverlay } from '@/components/mark/Overlay';
 import { QuotaChip } from '@/components/mark/QuotaChip';
+import { CorrectionPanel, type PanelState } from '@/components/mark/CorrectionPanel';
+import { BringPaper } from '@/components/workspace/BringPaper';
 import { AI_BUSY_MESSAGE, AI_UNREADABLE_MESSAGE } from '@/lib/brand';
 import type { MarkingSpec } from '@/lib/marking/schema';
 import type { QuotaState } from '@/lib/quota';
+import { authHeaders } from '@/lib/firebase/client';
+import {
+  appendInk,
+  downloadExport,
+  downloadSource,
+  loadInk,
+  loadMarks,
+  loadPaper,
+  savePaper,
+  type PaperMeta,
+} from '@/lib/firebase/store';
 import {
   buildComposite,
   drawStrokes,
@@ -19,13 +31,13 @@ import {
 import type { InkOp, Stroke } from './pdf';
 
 export interface WorkspaceProps {
+  uid: string;
   paperId: string;
   title: string;
-  fileUrl: string;
-  marks: Record<number, MarkingSpec>;
-  ink: Record<number, InkOp[]>;
-  inkVersion: Record<number, number>;
-  quota: QuotaState | null;
+  code: string;
+  year: number;
+  session: string;
+  component: string;
 }
 
 interface PageSize {
@@ -34,49 +46,71 @@ interface PageSize {
 }
 
 export function Workspace({
+  uid,
   paperId,
   title,
-  fileUrl,
-  marks: initialMarks,
-  ink: initialInk,
-  inkVersion: initialVersion,
-  quota: initialQuota,
+  code,
+  year,
+  session,
+  component,
 }: WorkspaceProps) {
+  const [paper, setPaper] = useState<PaperMeta | null | undefined>(undefined);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [sizes, setSizes] = useState<PageSize[]>([]);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
-  const [strokes, setStrokes] = useState<Record<number, Stroke[]>>(() => {
-    const map: Record<number, Stroke[]> = {};
-    for (const [page, ops] of Object.entries(initialInk)) {
-      const list = (ops as InkOp[])
-        .filter((op) => op.kind === 'stroke' && Array.isArray(op.points))
-        .map((op, index) => ({
-          id: op.id ?? `s${index}`,
-          points: op.points as [number, number][],
-          color: op.color ?? INK_COLOR,
-          width: op.width ?? INK_WIDTH,
-        }));
-      if (list.length) map[Number(page)] = list;
-    }
-    return map;
-  });
-  const [marks, setMarks] = useState<Record<number, MarkingSpec>>(initialMarks);
-  const [quota, setQuota] = useState<QuotaState | null>(initialQuota);
+  const [strokes, setStrokes] = useState<Record<number, Stroke[]>>({});
+  const [marks, setMarks] = useState<Record<number, MarkingSpec>>({});
+  const [quota, setQuota] = useState<QuotaState | null>(null);
   const [busyPage, setBusyPage] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error' | 'info'; text: string } | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [panelState, setPanelState] = useState<PanelState>('idle');
+  const [panelPage, setPanelPage] = useState<number | null>(null);
   const [exportReady, setExportReady] = useState(false);
   const [docError, setDocError] = useState<string | null>(null);
 
   const paperRef = useRef<HTMLDivElement | null>(null);
-  const versionRef = useRef<Record<number, number>>(initialVersion);
+  const versionRef = useRef<Record<number, number>>({});
   const pendingRef = useRef<Record<number, InkOp[]>>({});
   const flushTimer = useRef<Record<number, number>>({});
 
   // ---- the paper -----------------------------------------------------------
   useEffect(() => {
     let cancelled = false;
+    let objectUrl: string | null = null;
+
+    void (async () => {
+      const meta = await loadPaper(uid, paperId);
+      if (cancelled) return;
+      setPaper(meta);
+      if (!meta?.sourcePath) return;
+
+      const blob = await downloadSource(uid, paperId);
+      if (cancelled || !blob) {
+        if (!cancelled) setDocError('The paper file could not be opened.');
+        return;
+      }
+      objectUrl = URL.createObjectURL(blob);
+      setFileUrl(objectUrl);
+
+      const marked = await loadMarks(uid, paperId);
+      if (cancelled) return;
+      setMarks(marked);
+    })();
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [uid, paperId]);
+
+  // ---- the document --------------------------------------------------------
+  useEffect(() => {
+    if (!fileUrl) return;
+    let cancelled = false;
+
     loadPdf(fileUrl)
       .then(async (loaded) => {
         if (cancelled) return;
@@ -87,15 +121,16 @@ export function Workspace({
           const viewport = page.getViewport({ scale: 1, rotation: 0 });
           collected.push({ width: viewport.width, height: viewport.height });
         }
-        if (!cancelled) setSizes(collected);
+        if (cancelled) return;
+        setSizes(collected);
+
+        if (paper && paper.pageCount !== collected.length) {
+          await savePaper(uid, paperId, { ...paper, pageCount: collected.length });
+        }
 
         // the ink op log for every page
         const results = await Promise.all(
-          collected.map((_, index) =>
-            fetch(`/api/papers/${paperId}/pages/${index + 1}/ink`, { cache: 'no-store' })
-              .then((response) => (response.ok ? response.json() : null))
-              .catch(() => null),
-          ),
+          collected.map((_, index) => loadInk(uid, paperId, index + 1).catch(() => null)),
         );
         if (cancelled) return;
         const inkMap: Record<number, Stroke[]> = {};
@@ -103,18 +138,16 @@ export function Workspace({
         results.forEach((payload, index) => {
           if (!payload) return;
           const pageNo = index + 1;
-          versionMap[pageNo] = Number(payload.version ?? 0);
+          versionMap[pageNo] = payload.version;
           const list: Stroke[] = [];
-          for (const row of payload.rows ?? []) {
-            for (const op of row.ops ?? []) {
-              if (op.kind !== 'stroke' || !Array.isArray(op.points)) continue;
-              list.push({
-                id: op.id ?? `s${pageNo}-${list.length}`,
-                points: op.points,
-                color: op.color ?? INK_COLOR,
-                width: op.width ?? INK_WIDTH,
-              });
-            }
+          for (const op of payload.ops) {
+            if (op.kind !== 'stroke' || !Array.isArray(op.points)) continue;
+            list.push({
+              id: op.id ?? `s${pageNo}-${list.length}`,
+              points: op.points as [number, number][],
+              color: op.color ?? INK_COLOR,
+              width: op.width ?? INK_WIDTH,
+            });
           }
           if (list.length) inkMap[pageNo] = list;
         });
@@ -124,10 +157,11 @@ export function Workspace({
       .catch((error: Error) => {
         if (!cancelled) setDocError(error.message);
       });
+
     return () => {
       cancelled = true;
     };
-  }, [fileUrl, paperId]);
+  }, [fileUrl, uid, paperId, paper]);
 
   // fit the page to the width of the reader
   useEffect(() => {
@@ -147,7 +181,10 @@ export function Workspace({
   // ---- the quota -----------------------------------------------------------
   const refreshQuota = useCallback(async () => {
     try {
-      const response = await fetch('/api/quota', { cache: 'no-store' });
+      const response = await fetch('/api/quota', {
+        cache: 'no-store',
+        headers: await authHeaders(),
+      });
       if (!response.ok) return;
       const next = (await response.json()) as QuotaState;
       setQuota(next);
@@ -176,32 +213,14 @@ export function Workspace({
       const ops = pendingRef.current[pageNo];
       if (!ops || ops.length === 0) return;
       pendingRef.current[pageNo] = [];
-      const baseVersion = versionRef.current[pageNo] ?? 0;
       try {
-        const response = await fetch(`/api/papers/${paperId}/pages/${pageNo}/ink`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ baseVersion, ops }),
-        });
-        if (response.status === 409) {
-          const payload = await response.json().catch(() => null);
-          if (payload?.current_ink_version !== undefined) {
-            versionRef.current[pageNo] = payload.current_ink_version;
-          }
-          setNotice({
-            kind: 'error',
-            text: 'This page changed somewhere else. Reload the page to see the latest writing.',
-          });
-          return;
-        }
-        if (!response.ok) return;
-        const payload = (await response.json()) as { version: number };
-        versionRef.current[pageNo] = payload.version;
+        const version = await appendInk(uid, paperId, pageNo, ops);
+        versionRef.current[pageNo] = version;
       } catch {
         pendingRef.current[pageNo] = ops;
       }
     },
-    [paperId],
+    [uid, paperId],
   );
 
   const scheduleFlush = useCallback(
@@ -209,7 +228,7 @@ export function Workspace({
       if (flushTimer.current[pageNo]) window.clearTimeout(flushTimer.current[pageNo]);
       flushTimer.current[pageNo] = window.setTimeout(() => {
         void flushInk(pageNo);
-      }, 700);
+      }, 900);
     },
     [flushInk],
   );
@@ -220,15 +239,16 @@ export function Workspace({
         ...current,
         [pageNo]: [...(current[pageNo] ?? []), stroke],
       }));
-      const ops = pendingRef.current[pageNo] ?? [];
-      ops.push({
-        kind: 'stroke',
-        id: stroke.id,
-        points: stroke.points,
-        color: stroke.color,
-        width: stroke.width,
-      });
-      pendingRef.current[pageNo] = ops;
+      pendingRef.current[pageNo] = [
+        ...(pendingRef.current[pageNo] ?? []),
+        {
+          kind: 'stroke',
+          id: stroke.id,
+          points: stroke.points,
+          color: stroke.color,
+          width: stroke.width,
+        },
+      ];
       scheduleFlush(pageNo);
     },
     [scheduleFlush],
@@ -239,16 +259,22 @@ export function Workspace({
       setStrokes((current) => {
         const list = current[pageNo] ?? [];
         if (list.length === 0) return current;
-        const removed = list[list.length - 1];
-        const next = { ...current, [pageNo]: list.slice(0, -1) };
-        const ops = pendingRef.current[pageNo] ?? [];
-        ops.push({ kind: 'erase', id: removed.id });
-        pendingRef.current[pageNo] = ops;
-        scheduleFlush(pageNo);
-        return next;
+        return { ...current, [pageNo]: list.slice(0, -1) };
       });
+      // an undo is a new operation, not an edit of history: the ink is append only
+      const removed = strokes[pageNo]?.[strokes[pageNo].length - 1];
+      if (!removed) return;
+      pendingRef.current[pageNo] = [
+        ...(pendingRef.current[pageNo] ?? []),
+        {
+          kind: 'erase',
+          id: `e${removed.id}`,
+          points: removed.points,
+        },
+      ];
+      scheduleFlush(pageNo);
     },
-    [scheduleFlush],
+    [strokes, scheduleFlush],
   );
 
   // ---- marking -------------------------------------------------------------
@@ -265,13 +291,15 @@ export function Workspace({
       }
       setBusyPage(pageNo);
       setNotice(null);
+      setPanelState('marking');
+      setPanelPage(pageNo);
       try {
         await flushInk(pageNo);
         const version = versionRef.current[pageNo] ?? 0;
         const composite = await buildComposite(doc, pageNo, pageStrokes);
         const response = await fetch(`/api/papers/${paperId}/pages/${pageNo}/mark`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', ...(await authHeaders()) },
           body: JSON.stringify({
             inkVersion: version,
             composite: composite.dataUrl,
@@ -283,6 +311,7 @@ export function Workspace({
 
         if (response.status === 429) {
           if (payload?.quota) setQuota(payload.quota);
+          setPanelState('idle');
           setNotice({
             kind: 'info',
             text: 'You have marked every page you can today. The next one frees up on its own.',
@@ -290,6 +319,7 @@ export function Workspace({
           return;
         }
         if (response.status === 409) {
+          setPanelState('idle');
           setNotice({
             kind: 'error',
             text: 'This page changed somewhere else. Reload the page to see the latest writing.',
@@ -297,16 +327,19 @@ export function Workspace({
           return;
         }
         if (response.status === 422) {
+          setPanelState('idle');
           setNotice({ kind: 'info', text: `${AI_UNREADABLE_MESSAGE} That one did not use a page.` });
           return;
         }
         if (!response.ok || !payload?.run) {
+          setPanelState('idle');
           setNotice({ kind: 'error', text: `${AI_BUSY_MESSAGE} That one did not use a page.` });
           return;
         }
 
         setMarks((current) => ({ ...current, [pageNo]: payload.run.spec }));
         setQuota(payload.quota);
+        setPanelState('done');
         const total = payload.run.total;
         setNotice({
           kind: 'ok',
@@ -314,33 +347,73 @@ export function Workspace({
         });
 
         // the annotated PDF is produced in the background
-        for (let attempt = 0; attempt < 12; attempt += 1) {
+        for (let attempt = 0; attempt < 14; attempt += 1) {
           await new Promise((resolve) => setTimeout(resolve, 2500));
-          const check = await fetch(
-            `/api/paper-file?paper=${paperId}&kind=export&check=1`,
-            { cache: 'no-store' },
-          ).catch(() => null);
-          if (check?.ok) {
-            const info = await check.json().catch(() => null);
-            if (info?.ready) {
-              setExportReady(true);
-              break;
-            }
+          const blob = await downloadExport(uid, paperId);
+          if (blob) {
+            setExportReady(true);
+            break;
           }
         }
       } catch {
+        setPanelState('idle');
         setNotice({ kind: 'error', text: 'Something went wrong while marking this page.' });
       } finally {
         setBusyPage(null);
       }
     },
-    [busyPage, doc, flushInk, paperId, strokes],
+    [busyPage, doc, flushInk, paperId, strokes, uid],
   );
 
-  const pageNumbers = useMemo(
-    () => sizes.map((_, index) => index + 1),
-    [sizes],
-  );
+  const downloadThePdf = useCallback(async () => {
+    const blob = await downloadExport(uid, paperId);
+    if (!blob) {
+      setNotice({ kind: 'info', text: 'The marked PDF is not ready yet. Give it a moment.' });
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${code}-${year}-${session}-${component}-marked.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }, [uid, paperId, code, year, session, component]);
+
+  const pageNumbers = useMemo(() => sizes.map((_, index) => index + 1), [sizes]);
+
+  if (paper === undefined) {
+    return (
+      <main className="page">
+        <p className="notice">Opening the paper…</p>
+      </main>
+    );
+  }
+
+  if (!paper) {
+    return (
+      <main className="page">
+        <div className="page__head">
+          <h1 className="page__title">{title}</h1>
+          <p className="page__sub">
+            Bring the question paper, and this page becomes yours to write on. The mark scheme is
+            optional, but with it the marks follow the mark scheme exactly.
+          </p>
+        </div>
+        <BringPaper
+          uid={uid}
+          paperId={paperId}
+          code={code}
+          year={year}
+          session={session}
+          component={component}
+          title={title}
+          onDone={() => setPaper(undefined)}
+        />
+      </main>
+    );
+  }
 
   return (
     <div className="ws">
@@ -373,19 +446,10 @@ export function Workspace({
           Rotate
         </button>
         <QuotaChip quota={quota} />
-        {exportReady ? (
-          <a
-            className="btn"
-            href={`/api/paper-file?paper=${paperId}&kind=export`}
-            download
-          >
-            Download marked PDF
-          </a>
-        ) : null}
       </div>
 
       {notice ? (
-        <div style={{ padding: '10px 12px 0' }}>
+        <div className="ws__notice">
           <p
             className={`notice${notice.kind === 'error' ? ' notice--err' : notice.kind === 'ok' ? ' notice--ok' : ''}`}
             role="status"
@@ -395,30 +459,41 @@ export function Workspace({
         </div>
       ) : null}
 
-      <div className="ws__paper" ref={paperRef}>
-        {docError ? <p className="notice notice--err">This paper could not be opened: {docError}</p> : null}
-        {!doc && !docError ? <p className="notice">Opening the paper…</p> : null}
-        {doc
-          ? pageNumbers.map((pageNo) => (
-              <PageView
-                key={pageNo}
-                doc={doc}
-                pageNo={pageNo}
-                size={sizes[pageNo - 1]}
-                zoom={zoom}
-                rotation={rotation}
-                strokes={strokes[pageNo] ?? []}
-                mark={marks[pageNo]}
-                busy={busyPage === pageNo}
-                disabled={busyPage !== null && busyPage !== pageNo}
-                onStroke={(stroke) => onStroke(pageNo, stroke)}
-                onUndo={() => onUndo(pageNo)}
-                onMark={() => mark(pageNo)}
-                onFocus={() => setCurrentPage(pageNo)}
-                focused={currentPage === pageNo}
-              />
-            ))
-          : null}
+      <div className="ws__body">
+        <div className="ws__viewer" ref={paperRef}>
+          {docError ? (
+            <p className="notice notice--err">This paper could not be opened: {docError}</p>
+          ) : null}
+          {!doc && !docError ? <p className="notice">Opening the paper…</p> : null}
+          {doc
+            ? pageNumbers.map((pageNo) => (
+                <PageView
+                  key={pageNo}
+                  doc={doc}
+                  pageNo={pageNo}
+                  size={sizes[pageNo - 1]}
+                  zoom={zoom}
+                  rotation={rotation}
+                  strokes={strokes[pageNo] ?? []}
+                  busy={busyPage === pageNo}
+                  disabled={busyPage !== null && busyPage !== pageNo}
+                  onStroke={(stroke) => onStroke(pageNo, stroke)}
+                  onUndo={() => onUndo(pageNo)}
+                  onMark={() => mark(pageNo)}
+                  onFocus={() => setCurrentPage(pageNo)}
+                  focused={currentPage === pageNo}
+                />
+              ))
+            : null}
+        </div>
+
+        <CorrectionPanel
+          state={panelState}
+          pageNo={panelPage}
+          spec={panelPage ? (marks[panelPage] ?? null) : null}
+          exportReady={exportReady}
+          onDownload={downloadThePdf}
+        />
       </div>
     </div>
   );
@@ -431,7 +506,6 @@ interface PageViewProps {
   zoom: number;
   rotation: number;
   strokes: Stroke[];
-  mark?: MarkingSpec;
   busy: boolean;
   disabled: boolean;
   onStroke: (stroke: Stroke) => void;
@@ -448,7 +522,6 @@ function PageView({
   zoom,
   rotation,
   strokes,
-  mark,
   busy,
   disabled,
   onStroke,
@@ -538,7 +611,7 @@ function PageView({
   }, [ready, repaint, strokes]);
 
   const toPoint = useCallback((event: React.PointerEvent<HTMLCanvasElement>): [number, number] => {
-    const canvas = inkRef.current as HTMLCanvasElement;
+    const canvas = event.currentTarget;
     const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const x = (event.clientX - rect.left) * dpr;
@@ -611,11 +684,6 @@ function PageView({
         onPointerCancel={endStroke}
         onPointerLeave={endStroke}
       />
-      {mark ? (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 3, pointerEvents: 'none' }}>
-          <MarkOverlay spec={mark} scale={zoom} />
-        </div>
-      ) : null}
       <span className="ws__label">Page {pageNo}</span>
       <div
         style={{
@@ -636,12 +704,7 @@ function PageView({
         >
           Undo
         </button>
-        <button
-          type="button"
-          className="btn btn--primary"
-          onClick={onMark}
-          disabled={disabled}
-        >
+        <button type="button" className="btn btn--primary" onClick={onMark} disabled={disabled}>
           {busy ? 'Marking…' : 'Mark this page'}
         </button>
       </div>

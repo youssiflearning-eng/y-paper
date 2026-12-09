@@ -12,7 +12,7 @@ const gochi = localFont({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.AUTH_URL || 'http://localhost:3000'),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
   title: {
     default: `${PRODUCT_NAME} · mark a paper, page by page`,
     template: `%s · ${PRODUCT_NAME}`,
