@@ -4,11 +4,17 @@
  * Paper 6 (Alternative to Practical).
  *
  * Every paper is identified the way a student knows it: syllabus code, paper
- * and variant, session and year (0620/42 · May/June 2026).
+ * and variant, session and year (0620/42 · May/June 2024).
  *
- * A May/June or Oct/Nov session carries three variants of each paper.
- * A Feb/March session carries variant 2 only, as Cambridge publishes it.
+ * The list is not invented. It is built from src/lib/pmt.generated.json, which
+ * `npm run pmt` writes by reading Physics & Maths Tutor's own listing pages and
+ * checking that every file answers. A paper only appears here if its question
+ * paper can actually be opened. If that file is empty — a machine with no
+ * network — the catalogue falls back to the session pattern Cambridge prints,
+ * and papers say plainly that no file is linked.
  */
+
+import pmtData from "./pmt.generated.json";
 
 export type SubjectId = "chemistry" | "biology" | "physics";
 export type SessionId = "mj" | "fm" | "on";
@@ -91,10 +97,68 @@ export const SESSIONS: { id: SessionId; name: string; short: string }[] = [
 const SESSION_NAME = { mj: "May/June", fm: "Feb/March", on: "Oct/Nov" } as const;
 const SESSION_SHORT = { mj: "M/J", fm: "F/M", on: "O/N" } as const;
 
-/** The newest session the catalogue holds, then every session back to M/J 2016. */
+type PmtFiles = { qp: string; ms?: string };
+
+const PMT = (pmtData as { papers: Record<string, PmtFiles> }).papers;
+const PMT_COUNT = Object.keys(PMT).length;
+
+/** Where the list came from: the real files, or the fallback pattern. */
+export const catalogueSource: "pmt" | "pattern" = PMT_COUNT > 0 ? "pmt" : "pattern";
+export const catalogueGeneratedAt: string | null = (pmtData as { generatedAt: string | null }).generatedAt;
+
+const SESSION_RANK: Record<SessionId, number> = { mj: 3, fm: 2, on: 1 };
+
+/** 0620-42-2024-on → a paper, or nothing if the slug is not one we recognise. */
+function paperFromSlug(slug: string): Paper | null {
+  const m = slug.match(/^(0620|0610|0625)-(2|4|6)(\d)-(\d{4})-(mj|fm|on)$/);
+  if (!m) return null;
+  const syllabus = m[1];
+  const subject = SUBJECTS.find((s) => s.syllabus === syllabus);
+  if (!subject) return null;
+  const paperNo = Number(m[2]) as 2 | 4 | 6;
+  const type = subject.paperTypes.find((t) => t.number === paperNo);
+  if (!type) return null;
+  const variant = Number(m[3]);
+  const year = Number(m[4]);
+  const sessionId = m[5] as SessionId;
+  const code = `${syllabus}/${paperNo}${variant}`;
+  return {
+    id: slug,
+    code,
+    syllabus,
+    subjectId: subject.id,
+    subjectName: subject.name,
+    paper: paperNo,
+    paperName: type.name,
+    variant,
+    sessionId,
+    session: SESSION_NAME[sessionId],
+    sessionLabel: `${SESSION_NAME[sessionId]} ${year}`,
+    sessionShort: `${SESSION_SHORT[sessionId]} ${year}`,
+    year,
+    pages: type.pages,
+    credits: type.pages,
+    sortKey: (year * 10 + SESSION_RANK[sessionId]) * 100 - (paperNo * 10 + variant),
+  };
+}
+
+/** Builds the list from the files PMT actually hosts. */
+function buildFromPmt(): Paper[] {
+  const out: Paper[] = [];
+  for (const slug of Object.keys(PMT)) {
+    const paper = paperFromSlug(slug);
+    if (paper) out.push(paper);
+  }
+  return out.sort((a, b) => b.sortKey - a.sortKey);
+}
+
+/**
+ * The fallback: the sessions Cambridge prints, whether or not a file is known.
+ * Used only when the generated list is empty, so a build without network still
+ * produces a working app.
+ */
 const YEARS = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016];
 
-/** Newest first, in the order a student expects: M/J, F/M, then O/N of the year before. */
 function sessionOrder(): { id: SessionId; year: number }[] {
   const out: { id: SessionId; year: number }[] = [];
   for (const year of YEARS) {
@@ -105,7 +169,7 @@ function sessionOrder(): { id: SessionId; year: number }[] {
   return out;
 }
 
-function buildCatalogue(): Paper[] {
+function buildFromPattern(): Paper[] {
   const papers: Paper[] = [];
   const order = sessionOrder();
   order.forEach((s, sessionIndex) => {
@@ -131,7 +195,6 @@ function buildCatalogue(): Paper[] {
             year: s.year,
             pages: type.pages,
             credits: type.pages,
-            // newest session first, and inside a session: paper 2, 4, 6 with variants 1, 2, 3
             sortKey: (order.length - sessionIndex) * 1000 - (type.number * 10 + variant),
           });
         });
@@ -139,6 +202,10 @@ function buildCatalogue(): Paper[] {
     });
   });
   return papers.sort((a, b) => b.sortKey - a.sortKey);
+}
+
+function buildCatalogue(): Paper[] {
+  return PMT_COUNT > 0 ? buildFromPmt() : buildFromPattern();
 }
 
 export const PAPERS: Paper[] = buildCatalogue();

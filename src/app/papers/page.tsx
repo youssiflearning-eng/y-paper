@@ -18,7 +18,7 @@ import {
   type SessionId,
   type SubjectId,
 } from "@/lib/catalogue";
-import { paperUrl } from "@/lib/paperLinks";
+import { readerHref } from "@/lib/paperLinks";
 import { useStore } from "@/lib/store";
 
 const SESSION_NAMES: Record<SessionId, string> = { mj: "May/June", fm: "Feb/March", on: "Oct/Nov" };
@@ -204,14 +204,14 @@ function ChooseInner() {
                     Write &amp; mark
                   </button>
                   {(() => {
-                    const url = paperUrl(selected);
-                    return url ? (
-                      <a className="btn btn-outline" href={url} target="_blank" rel="noopener noreferrer">
-                        Open the paper
-                      </a>
+                    const href = readerHref(selected);
+                    return href ? (
+                      <Link className="btn btn-outline" href={href}>
+                        Read the paper
+                      </Link>
                     ) : (
                       <span className="selected-panel__nolink">
-                        The paper file is not linked for this session yet.
+                        No file is linked for this paper yet.
                       </span>
                     );
                   })()}
@@ -224,8 +224,10 @@ function ChooseInner() {
         </div>
 
         <p className="small muted" style={{ marginTop: 22 }}>
-          {PAPERS.length} extended papers across Chemistry 0620, Biology 0610 and Physics 0625: Paper 2, Paper 4 and
-          Paper 6, every variant, every session from May/June 2026 back to October/November 2015.
+          {PAPERS.length} real extended papers across Chemistry 0620, Biology 0610 and Physics 0625: Paper 2, Paper 4
+          and Paper 6, every variant, {ALL_YEARS[0]} back to {ALL_YEARS[ALL_YEARS.length - 1]}. Every file opens in the
+          reader. Papers and mark schemes are hosted by Physics &amp; Maths Tutor and remain their copyright and
+          Cambridge International&rsquo;s — see <Link href="/terms">terms</Link>.
         </p>
       </div>
     </AppShell>

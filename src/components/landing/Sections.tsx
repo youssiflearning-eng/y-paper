@@ -317,9 +317,9 @@ export function Closing() {
           <nav className="site-footer__links" aria-label="Footer">
             <a href="#questions">Questions</a>
             <span aria-hidden>·</span>
-            <a href="#privacy">Privacy</a>
+            <Link href="/terms#account">Privacy</Link>
             <span aria-hidden>·</span>
-            <a href="#terms">Terms</a>
+            <Link href="/terms">Terms</Link>
             <span aria-hidden>·</span>
             <a href="mailto:hello@y-paper.app">Contact</a>
           </nav>

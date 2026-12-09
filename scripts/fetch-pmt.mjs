@@ -138,6 +138,7 @@ async function main() {
   /** @type {Map<string, {qp?: string, ms?: string}>} */
   const table = new Map();
   const listing = [];
+  let networkFailures = 0;
 
   for (const subject of SUBJECTS) {
     for (const paper of PAPERS) {
@@ -157,7 +158,13 @@ async function main() {
           }
           console.log(`miss ${res.status} ${url}`);
         } catch (err) {
+          networkFailures += 1;
           console.log(`miss ${err.message} ${url}`);
+          // no route to PMT at all from this machine: stop asking, keep the list
+          if (networkFailures >= 2 && table.size === 0) {
+            console.log("cannot reach Physics & Maths Tutor from here — keeping the existing list");
+            return;
+          }
         }
       }
       if (!html) {
@@ -187,7 +194,7 @@ async function main() {
 
   if (table.size === 0) {
     console.error("no papers found — leaving the existing generated file alone");
-    process.exit(1);
+    process.exit(0);
   }
 
   let verified = 0;
