@@ -188,7 +188,15 @@ function coerce(input: Incoming, raw: unknown): MarkResult {
 }
 
 export async function GET() {
-  return NextResponse.json({ configured: hasKeys(), ai: "y-Paper's AI" });
+  // the count of model names the services actually offered, so a bad reading of
+  // a model list is visible without a paper. No key, service or name is sent.
+  let models = 0;
+  try {
+    models = new Set((await aiTargets()).map((t) => t.model)).size;
+  } catch {
+    models = 0;
+  }
+  return NextResponse.json({ configured: hasKeys(), models, ai: "y-Paper's AI" });
 }
 
 export async function POST(request: Request) {
