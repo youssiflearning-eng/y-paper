@@ -2,6 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy, PageViewport } from 'pdfjs-dist';
+import {
+  DownloadIcon,
+  EraserIcon,
+  MinusIcon,
+  PenIcon,
+  PlusIcon,
+  RotateIcon,
+  UndoIcon,
+  CheckIcon,
+} from '@/components/ui/Icons';
 import { QuotaChip } from '@/components/mark/QuotaChip';
 import { CorrectionPanel, type PanelState } from '@/components/mark/CorrectionPanel';
 import { BringPaper } from '@/components/workspace/BringPaper';
@@ -12,6 +22,7 @@ import type { QuotaState } from '@/lib/quota';
 import { authHeaders } from '@/lib/firebase/client';
 import {
   appendInk,
+  clearInk,
   downloadExport,
   downloadSource,
   loadInk,
@@ -23,6 +34,8 @@ import {
 import {
   buildComposite,
   drawStrokes,
+  ERASER_COLOR,
+  ERASER_WIDTH,
   INK_COLOR,
   INK_WIDTH,
   loadPdf,
@@ -71,6 +84,9 @@ export function Workspace({
   const [panelPage, setPanelPage] = useState<number | null>(null);
   const [exportReady, setExportReady] = useState(false);
   const [docError, setDocError] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [tool, setTool] = useState<'pen' | 'eraser'>('pen');
 
   const paperRef = useRef<HTMLDivElement | null>(null);
   const versionRef = useRef<Record<number, number>>({});
@@ -105,7 +121,7 @@ export function Workspace({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [uid, paperId]);
+  }, [uid, paperId, reloadKey]);
 
   // ---- the document --------------------------------------------------------
   useEffect(() => {
@@ -142,11 +158,12 @@ export function Workspace({
           versionMap[pageNo] = payload.version;
           const list: Stroke[] = [];
           for (const op of payload.ops) {
-            if (op.kind !== 'stroke' || !Array.isArray(op.points)) continue;
+            if ((op.kind !== 'stroke' && op.kind !== 'erase') || !Array.isArray(op.points)) continue;
             list.push({
               id: op.id ?? `s${pageNo}-${list.length}`,
               points: op.points as [number, number][],
-              color: op.color ?? INK_COLOR,
+              // an eraser is stored as a stroke whose colour is the sentinel
+              color: op.color ?? (op.kind === 'erase' ? ERASER_COLOR : INK_COLOR),
               width: op.width ?? INK_WIDTH,
             });
           }
@@ -243,7 +260,8 @@ export function Workspace({
       pendingRef.current[pageNo] = [
         ...(pendingRef.current[pageNo] ?? []),
         {
-          kind: 'stroke',
+          // the eraser travels as an 'erase' op, so the server sees what it is
+          kind: stroke.color === ERASER_COLOR ? 'erase' : 'stroke',
           id: stroke.id,
           points: stroke.points,
           color: stroke.color,
@@ -422,7 +440,13 @@ export function Workspace({
           session={session}
           component={component}
           title={title}
-          onDone={() => setPaper(undefined)}
+          onDone={() => {
+            // the files are in place; the reader below opens them
+            setSizes([]);
+            setDoc(null);
+            setFileUrl(null);
+            setReloadKey((k) => k + 1);
+          }}
         />
       </main>
     );
@@ -431,35 +455,147 @@ export function Workspace({
   return (
     <div className="ws">
       <div className="ws__toolbar">
-        <span className="bar__code">{title}</span>
-        <span className="ws__toolbar-spacer" />
+        <span className="ws__title">
+          <b>{title}</b>
+          <span>
+            Page {currentPage}
+            {sizes.length ? ` of ${sizes.length}` : ''}
+            {paper.pageCount ? ` · ${paper.pageCount} in the file` : ''}
+          </span>
+        </span>
+
+        {/* the pen, the eraser and the undo are one object: you are always
+            holding exactly one of them */}
+        <div className="tools" role="group" aria-label="The pen">
+          <button
+            type="button"
+            className="tool"
+            aria-pressed={tool === 'pen'}
+            onClick={() => setTool('pen')}
+            title="Pen — black ink"
+          >
+            <PenIcon size={15} />
+            <span>Pen</span>
+          </button>
+          <button
+            type="button"
+            className="tool"
+            aria-pressed={tool === 'eraser'}
+            onClick={() => setTool('eraser')}
+            title="Eraser — rub a stroke out"
+          >
+            <EraserIcon size={15} />
+            <span>Eraser</span>
+          </button>
+          <button
+            type="button"
+            className="tool"
+            onClick={() => onUndo(currentPage)}
+            disabled={(strokes[currentPage] ?? []).length === 0}
+            title="Undo the last stroke on this page"
+          >
+            <UndoIcon size={15} />
+            <span>Undo</span>
+          </button>
+        </div>
+
+        <div className="tools" role="group" aria-label="The page">
+          <button
+            type="button"
+            className="tool tool--icon"
+            onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
+            aria-label="Zoom out"
+            title="Zoom out"
+          >
+            <MinusIcon size={15} />
+          </button>
+          <span
+            className="bar__code"
+            style={{ minWidth: 40, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}
+          >
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            className="tool tool--icon"
+            onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
+            aria-label="Zoom in"
+            title="Zoom in"
+          >
+            <PlusIcon size={15} />
+          </button>
+          <button
+            type="button"
+            className="tool tool--icon"
+            onClick={() => setRotation((r) => (r + 90) % 360)}
+            aria-label="Rotate the page"
+            title="Rotate"
+          >
+            <RotateIcon size={15} />
+          </button>
+        </div>
+
         <button
           type="button"
-          className="btn btn--ghost"
-          onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
-          aria-label="Zoom out"
+          className={`tool${replacing ? '' : ''}`}
+          style={{
+            height: 38,
+            border: '1px solid var(--line-2)',
+            borderRadius: 999,
+            padding: '0 14px',
+            background: 'var(--surface)',
+          }}
+          onClick={() => setReplacing((v) => !v)}
+          aria-expanded={replacing}
         >
-          −
+          {replacing ? 'Cancel' : 'Change the file'}
         </button>
-        <span className="bar__code">{Math.round(zoom * 100)}%</span>
-        <button
-          type="button"
-          className="btn btn--ghost"
-          onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
-          aria-label="Zoom in"
-        >
-          +
-        </button>
-        <button
-          type="button"
-          className="btn btn--ghost"
-          onClick={() => setRotation((r) => (r + 90) % 360)}
-          aria-label="Rotate the page"
-        >
-          Rotate
-        </button>
+
         <QuotaChip quota={quota} />
       </div>
+
+      {replacing && paper ? (
+        <div className="ws__replace">
+          <p className="ws__replace-lead">
+            {Object.values(strokes).some((list) => list.length > 0) || Object.keys(marks).length > 0
+              ? 'The writing on this file goes with it: the new file starts clean, and every page is marked again.'
+              : 'A different file for this paper. The one you have is put aside.'}
+          </p>
+          <BringPaper
+            uid={uid}
+            paperId={paperId}
+            code={code}
+            year={year}
+            session={session}
+            component={component}
+            title={title}
+            existing={paper}
+            onCancel={() => setReplacing(false)}
+            onDone={async (next) => {
+              // The old strokes were drawn on the old pages. They are cleared
+              // first: a page half written on, over a different paper, is worse
+              // than a page with nothing on it.
+              await clearInk(uid, paperId).catch((cause) => {
+                console.error('[paper] the old ink could not be cleared:', cause);
+              });
+              setStrokes({});
+              setMarks({});
+              setSizes([]);
+              setDoc(null);
+              setFileUrl(null);
+              setDocError(null);
+              setExportReady(false);
+              setPanelState('idle');
+              setPanelPage(null);
+              setCurrentPage(1);
+              setPaper(next);
+              setReplacing(false);
+              setReloadKey((k) => k + 1);
+              setNotice({ kind: 'ok', text: 'The new file is open. Write on it as usual.' });
+            }}
+          />
+        </div>
+      ) : null}
 
       {paper && !paper.markSchemeText ? (
         <AddMarkScheme
@@ -488,7 +624,7 @@ export function Workspace({
       ) : null}
 
       <div className="ws__body">
-        <div className="ws__viewer" ref={paperRef}>
+        <div className="ws__paper" ref={paperRef}>
           {docError ? (
             <p className="notice notice--err">This paper could not be opened: {docError}</p>
           ) : null}
@@ -510,6 +646,7 @@ export function Workspace({
                   onMark={() => mark(pageNo)}
                   onFocus={() => setCurrentPage(pageNo)}
                   focused={currentPage === pageNo}
+                  tool={tool}
                 />
               ))
             : null}
@@ -541,6 +678,7 @@ interface PageViewProps {
   onMark: () => void;
   onFocus: () => void;
   focused: boolean;
+  tool: 'pen' | 'eraser';
 }
 
 function PageView({
@@ -557,6 +695,7 @@ function PageView({
   onMark,
   onFocus,
   focused,
+  tool,
 }: PageViewProps) {
   const holderRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -661,8 +800,10 @@ function PageView({
     liveRef.current = {
       id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
       points: [toPoint(event)],
-      color: INK_COLOR,
-      width: INK_WIDTH,
+      // the eraser is a stroke too; its colour is the sentinel that tells the
+      // renderer to cut rather than paint
+      color: tool === 'eraser' ? ERASER_COLOR : INK_COLOR,
+      width: tool === 'eraser' ? ERASER_WIDTH : INK_WIDTH,
     };
     repaint();
   };
@@ -705,6 +846,7 @@ function PageView({
       <canvas
         ref={inkRef}
         className="ws__ink"
+        data-tool={tool}
         style={{ width: cssWidth, height: cssHeight, zIndex: 2 }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -713,26 +855,18 @@ function PageView({
         onPointerLeave={endStroke}
       />
       <span className="ws__label">Page {pageNo}</span>
-      <div
-        style={{
-          position: 'absolute',
-          top: 8,
-          right: 8,
-          zIndex: 4,
-          display: 'flex',
-          gap: 6,
-        }}
-      >
+      <div className="ws__tools">
         <button
           type="button"
-          className="btn btn--ghost"
-          style={{ background: 'var(--surface)', border: '1px solid var(--line-2)' }}
+          className="tool tool--icon"
           onClick={onUndo}
-          disabled={strokes.length === 0 || disabled}
+          disabled={strokes.filter((s) => s.color !== ERASER_COLOR).length === 0 || disabled}
+          aria-label={`Undo the last stroke on page ${pageNo}`}
+          title="Undo"
         >
-          Undo
+          <UndoIcon size={15} />
         </button>
-        <button type="button" className="btn btn--primary" onClick={onMark} disabled={disabled}>
+        <button type="button" className="btn btn--primary btn--sm" onClick={onMark} disabled={disabled}>
           {busy ? 'Marking…' : 'Mark this page'}
         </button>
       </div>

@@ -1,33 +1,46 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   SESSIONS,
   SUBJECTS,
   YEARS,
   componentsFor,
-  paperPath,
   sessionName,
   subjectBySlug,
   type SessionSlug,
   type SubjectSlug,
 } from '@/lib/catalogue';
 import { listPapers } from '@/lib/firebase/store';
+import { ArrowRightIcon, CheckIcon } from '@/components/ui/Icons';
 
 /**
- * Four steps on one screen: subject, year, session, paper.
+ * The picker.
  *
- * The student never has to answer a question about themselves, and never has to
- * type anything: four taps is faster than typing. Every past paper of Biology,
- * Physics and Chemistry is in here.
+ * Subject, year, session, paper — four choices, each one narrowing the next.
+ * Every step stays visible after it is answered, so changing the year never
+ * means starting again, and the paper list is a real list with the marks and
+ * the minutes on it, because that is what a student is actually choosing
+ * between.
+ *
+ * A paper already opened says so, which is how a student finds his way back
+ * into work in progress.
  */
 export function PaperPicker({ uid }: { uid: string }) {
   const router = useRouter();
-  const [subject, setSubject] = useState<SubjectSlug | null>(null);
+  const params = useSearchParams();
+  const initial = params.get('subject');
+  const [subject, setSubject] = useState<SubjectSlug | null>(
+    initial === 'physics' || initial === 'chemistry' || initial === 'biology' ? initial : null,
+  );
+  // The year and the session are only chosen once a subject is: a default that
+  // is already "selected" before the student has answered is a lie about what
+  // has been decided.
   const [year, setYear] = useState<number | null>(null);
   const [session, setSession] = useState<SessionSlug | null>(null);
   const [mine, setMine] = useState<Set<string>>(new Set());
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,7 +56,10 @@ export function PaperPicker({ uid }: { uid: string }) {
           ),
         );
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -57,125 +73,168 @@ export function PaperPicker({ uid }: { uid: string }) {
 
   const open = (component: string) => {
     if (!chosen || !year || !session) return;
-    router.push(paperPath({ code: chosen.code, year, session, component }));
+    router.push(`/p/${chosen.code}/${year}/${session}/${component}`);
   };
 
   return (
-    <div className="steps">
-      <section className="step">
-        <div className="step__head">
-          <span className="step__n">1</span>
-          <span className="step__title">Subject</span>
-          {subject ? <span className="step__hint">choose another</span> : null}
-        </div>
-        <div className="step__body">
-          {SUBJECTS.map((item) => (
-            <button
-              key={item.slug}
-              type="button"
-              className="chip"
-              aria-pressed={subject === item.slug}
-              onClick={() => {
-                setSubject(item.slug);
-                setYear(null);
-                setSession(null);
-              }}
-            >
-              {item.name} <span className="chip--quiet">{item.code}</span>
-            </button>
-          ))}
-        </div>
-        {chosen ? <p className="step__blurb">{chosen.blurb}</p> : null}
-      </section>
-
-      <section className="step">
-        <div className="step__head">
-          <span className="step__n">2</span>
-          <span className="step__title">Year</span>
-          {subject ? null : <span className="step__hint">pick a subject first</span>}
-        </div>
-        <div className="step__body">
-          {YEARS.map((item) => (
-            <button
-              key={item}
-              type="button"
-              className={`chip${subject ? '' : ' chip--quiet'}`}
-              aria-pressed={year === item}
-              disabled={!subject}
-              onClick={() => {
-                setYear(item);
-                setSession(null);
-              }}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="step">
-        <div className="step__head">
-          <span className="step__n">3</span>
-          <span className="step__title">Session</span>
-          {year ? null : <span className="step__hint">pick a year first</span>}
-        </div>
-        <div className="step__body">
-          {SESSIONS.map((item) => (
-            <button
-              key={item.slug}
-              type="button"
-              className={`chip${year ? '' : ' chip--quiet'}`}
-              aria-pressed={session === item.slug}
-              disabled={!year}
-              onClick={() => setSession(item.slug)}
-            >
-              {item.name} <span className="chip--quiet">({item.note})</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="step">
-        <div className="step__head">
-          <span className="step__n">4</span>
-          <span className="step__title">Paper</span>
-          {session ? null : <span className="step__hint">pick a session first</span>}
-        </div>
-        <div className="step__body" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-          {components.map((component) => {
-            const key = `${chosen?.code}|${year}|${session}|${component.slug}`;
-            const has = mine.has(key);
-            return (
+    <div className="picker">
+      <section className="pstep" data-active={!subject} data-done={Boolean(subject)}>
+        <span className="pstep__n" aria-hidden="true">
+          {subject ? <CheckIcon size={15} /> : '1'}
+        </span>
+        <div className="pstep__body">
+          <div className="pstep__title">
+            <span>Subject</span>
+            {subject ? <span className="pstep__hint">{chosen?.name} · {chosen?.code}</span> : null}
+          </div>
+          <div className="pstep__choices">
+            {SUBJECTS.map((item) => (
               <button
-                key={component.slug}
+                key={item.slug}
                 type="button"
-                className="paper-row"
-                disabled={!year || !session}
-                onClick={() => open(component.slug)}
+                className="chip chip--subject"
+                aria-pressed={subject === item.slug}
+                onClick={() => {
+                  setSubject(item.slug);
+                  // the newest year and the first series are a reasonable start
+                  // the moment a subject exists — not before
+                  setYear(YEARS[0]);
+                  setSession(SESSIONS[0].slug);
+                }}
               >
-                <span className="paper-row__title">{component.title}</span>
-                <span className="paper-row__meta">
-                  {has
-                    ? 'your paper'
-                    : year && session
-                      ? `${component.marks} marks · ${component.minutes} min · ${year} ${sessionName(session)}`
-                      : '—'}
-                </span>
+                {item.name}
+                <span className="chip__code">{item.code}</span>
               </button>
-            );
-          })}
-          {chosen && session && components.length === 0 ? (
-            <p className="paper-row__meta">No papers in this session.</p>
-          ) : null}
-          {!chosen ? <p className="paper-row__meta">Pick a subject to see the papers.</p> : null}
+            ))}
+          </div>
         </div>
       </section>
 
-      <p className="visually-hidden">
-        {chosen
-          ? `Showing papers for ${chosen.name}, code ${chosen.code}.`
-          : 'Showing every subject.'}
-      </p>
+      <section className="pstep" data-active={Boolean(subject) && !year} data-done={Boolean(year)}>
+        <span className="pstep__n" aria-hidden="true">
+          {year ? <CheckIcon size={15} /> : '2'}
+        </span>
+        <div className="pstep__body">
+          <div className="pstep__title">
+            <span>Year</span>
+            {subject ? null : <span className="pstep__hint">pick a subject first</span>}
+          </div>
+          <div className="yeargrid">
+            {YEARS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className="chip"
+                style={{ justifyContent: 'center' }}
+                aria-pressed={year === item}
+                disabled={!subject}
+                onClick={() => setYear(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section
+        className="pstep"
+        data-active={Boolean(year) && !session}
+        data-done={Boolean(session)}
+      >
+        <span className="pstep__n" aria-hidden="true">
+          {session ? <CheckIcon size={15} /> : '3'}
+        </span>
+        <div className="pstep__body">
+          <div className="pstep__title">
+            <span>Session</span>
+            {year ? null : <span className="pstep__hint">pick a year first</span>}
+          </div>
+          <div className="pstep__choices">
+            {SESSIONS.map((item) => (
+              <button
+                key={item.slug}
+                type="button"
+                className="chip"
+                aria-pressed={session === item.slug}
+                disabled={!year}
+                onClick={() => setSession(item.slug)}
+              >
+                {item.name}
+                <span className="chip__sub">{item.note}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="pstep" data-active={Boolean(session)} data-done={false}>
+        <span className="pstep__n" aria-hidden="true">
+          4
+        </span>
+        <div className="pstep__body">
+          <div className="pstep__title">
+            <span>Paper</span>
+            {subject && session ? (
+              <span className="pstep__hint">
+                {components.length} {components.length === 1 ? 'paper' : 'papers'} in{' '}
+                {sessionName(session)}
+              </span>
+            ) : (
+              <span className="pstep__hint">pick a subject first</span>
+            )}
+          </div>
+
+          {!chosen ? (
+            <p className="picker__empty">Pick a subject above and its papers appear here.</p>
+          ) : components.length === 0 ? (
+            <p className="picker__empty">
+              {chosen.name} has no papers in this session. Try the other series.
+            </p>
+          ) : (
+            <div className="sheet">
+              {components.map((component, index) => {
+                const key = `${chosen.code}|${year}|${session}|${component.slug}`;
+                const has = mine.has(key);
+                return (
+                  <button
+                    key={component.slug}
+                    type="button"
+                    className="sheet__row"
+                    disabled={!year || !session}
+                    onClick={() => open(component.slug)}
+                  >
+                    <span className="sheet__n" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    <span className="sheet__main">
+                      <span className="sheet__title">{component.title}</span>
+                      <span className="sheet__meta">
+                        {component.marks} marks · {component.minutes} min
+                        {year && session ? ` · ${year} ${sessionName(session)}` : ''}
+                      </span>
+                    </span>
+                    <span className="row__side">
+                      {has ? <span className="tag tag--brand">In your papers</span> : null}
+                      <span className="sheet__go">
+                        {has ? 'Reopen' : 'Open'}
+                        <ArrowRightIcon size={14} />
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {loaded && mine.size > 0 ? (
+            <p className="hint" style={{ marginTop: 14 }}>
+              <CheckIcon size={13} />
+              {mine.size} {mine.size === 1 ? 'paper is' : 'papers are'} already in your account
+            </p>
+          ) : null}
+        </div>
+      </section>
     </div>
   );
 }

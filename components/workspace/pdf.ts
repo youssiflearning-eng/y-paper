@@ -18,8 +18,25 @@ export interface InkOp {
   width?: number;
 }
 
-export const INK_COLOR = '#16233b';
-export const INK_WIDTH = 1.7;
+/**
+ * The ink is black, and only black.
+ *
+ * A page is marked by a machine reading a photograph of it: two colours of ink
+ * on one page make the reading harder and the correction less certain, and a
+ * student who wants to correct an answer should rub it out, not paint over it.
+ * So there is one pen and one eraser, and the pen is pure black.
+ */
+export const INK_COLOR = '#0a0a0b';
+export const INK_WIDTH = 1.9;
+/** How wide the eraser bites, in the same units as the stroke width. */
+export const ERASER_WIDTH = 14;
+/**
+ * The sentinel colour of an eraser stroke.
+ *
+ * It is not a colour a pen can be, so it can never collide with the black pen,
+ * and it is what tells the renderer to cut rather than to paint.
+ */
+export const ERASER_COLOR = 'erase';
 
 export function pageHeightOf(page: PDFPageProxy): number {
   const view = page.view;
@@ -103,8 +120,47 @@ export function drawStrokes(
   scale: number,
 ): void {
   for (const stroke of strokes) {
-    drawStroke(context, stroke, viewport, pageHeight, scale);
+    if (stroke.color === ERASER_COLOR) {
+      drawEraser(context, stroke, viewport, pageHeight, scale);
+    } else {
+      drawStroke(context, stroke, viewport, pageHeight, scale);
+    }
   }
+}
+
+/**
+ * The stroke that erases: a wide, transparent-ish mark that lifts what it
+ * crosses.
+ *
+ * It is kept as a stroke like any other, because the page has to be the same
+ * page when it is re-opened, and because a stroke can be undone. When the page
+ * is repainted, the eraser is drawn with `destination-out`, so what is under it
+ * is removed rather than covered in a new colour.
+ */
+export function drawEraser(
+  context: CanvasRenderingContext2D,
+  stroke: Stroke,
+  viewport: PageViewport,
+  pageHeight: number,
+  scale: number,
+): void {
+  if (stroke.points.length === 0) return;
+  context.save();
+  context.globalCompositeOperation = 'destination-out';
+  context.lineWidth = stroke.width * scale;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  context.strokeStyle = 'rgba(0,0,0,1)';
+  context.beginPath();
+  const [x0, y0] = projectPoint(viewport, pageHeight, stroke.points[0][0], stroke.points[0][1]);
+  context.moveTo(x0, y0);
+  for (let i = 1; i < stroke.points.length; i += 1) {
+    const [x, y] = projectPoint(viewport, pageHeight, stroke.points[i][0], stroke.points[i][1]);
+    context.lineTo(x, y);
+  }
+  if (stroke.points.length === 1) context.lineTo(x0 + 0.1, y0 + 0.1);
+  context.stroke();
+  context.restore();
 }
 
 /**

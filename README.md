@@ -2,15 +2,17 @@
 
 Choose a paper, write your answers on the page, and have it marked page by page.
 
-Three screens, and nothing else:
-
 | Route | What it is | Signed in? |
 |---|---|---|
-| `/` | The landing page: the wordmark, the demonstration on a tablet, what the product does, what comes back, **Continue with Google** | No |
-| `/papers` | The picker: subject → year → session → paper | Yes |
-| `/p/[code]/[year]/[session]/[component]` | The workspace: the paper, the ink, **Mark this page**, the quota chip, the correction on the right | Yes |
+| `/` | The landing page: the wordmark, the demonstration on a tablet, the catalogue, how it works, what comes back, **Continue with Google** | No |
+| `/papers` | The catalogue and the picker: subject → year → session → paper. The catalogue is readable signed out; opening a paper asks for the sign-in and comes straight back | No, mostly |
+| `/dashboard` | The dashboard: the greeting, the four real numbers, the papers already open, and the next paper to start | Yes |
+| `/p/[code]/[year]/[session]/[component]` | The workspace: the paper, the black pen, the eraser, **Mark this page**, the quota chip, the correction on the right | Yes |
 | `/settings` | One item: delete my account and my papers | Yes |
-| `/api/*` | `/api/quota`, `/api/papers/[paperId]/pages/[page]/mark`, `/api/account` | Yes |
+| `/api/*` | `/api/quota`, `/api/stats`, `/api/papers/[paperId]/pages/[page]/mark`, `/api/account` | Yes |
+
+The app's bar is the same on every signed-in page — wordmark, Dashboard,
+Papers, Settings, account — so moving between them never redraws the chrome.
 
 The platform is **Firebase**: Firebase Auth (Google only) for sign-in, Cloud
 Firestore for the student's papers, ink, marking runs and the quota ledger, and
@@ -353,21 +355,33 @@ The landing page is one long, light page in six movements: the bar, the hero
 with the live demonstration, the papers, the three steps, the correction that
 comes back, and the way in.
 
-- **Light only.** There is no dark theme any more: `app/globals.css` defines
-  one palette, and the page is paper-coloured in every browser.
-- **The material is glass.** The bar, the subject cards, the steps and the
-  closing panel are panes of glass: `backdrop-filter` over a slow blush
-  aurora, a rim of light along the top edge, a specular band across the
-  upper left, and a soft shadow underneath. `.glass` is the whole recipe, and
-  the page behind it is always moving, so the glass has something to bend.
-- **The big words are set in a book face** (`--font-display`), and the
-  handwritten face is kept for the handwriting — the marks, the corrections and
-  the answers, exactly as they appear in the product.
+- **White, burgundy, black. Nothing else.** `#ffffff` is the background
+  everywhere: there is no second page colour, no tinted panel and no dark
+  theme. Burgundy `#5d022a` is the brand and appears only where the brand has
+  to speak — the wordmark, the eyebrow of a section, the primary action, the
+  italic word in a title. Black is the ink: the headings, the body, and the
+  pen. Hierarchy comes from weight, size and space instead of colour blocks.
+- **Two faces, both served from our own origin.** Instrument Serif is the
+  display face — high contrast and editorial, with a real italic, which is
+  what separates a considered page from a generated one. Inter is the
+  interface face, with tabular figures where a number has to line up. Gochi
+  Hand is kept for the handwriting, exactly as it appears in the product.
+  `app/fonts/` holds the files and `app/layout.tsx` declares them, so there is
+  no third-party font request in the critical path.
+- **The bar fills the width.** It is a full-bleed sticky bar: the wordmark at
+  the left gutter, the page's own links, and one quiet "Get started" at the
+  right gutter, over a hairline. Nothing floats in the middle of the viewport
+  in a pill.
+- **The icons are drawn here.** `components/ui/Icons.tsx` is one 24px grid at
+  one stroke weight, and every icon inherits `currentColor` — no icon package,
+  no icon font, no sprite request.
 - **It moves as it is scrolled.** The reveal, the parallax on the tablet and
   the hairline of progress at the top are CSS scroll-driven animations
   (`animation-timeline: view()` and `scroll()`): the browser ties them to the
   scroll position itself, so there is no script to load and nothing to break.
-  Where the browser cannot do that the page is simply still, and with
+  The animation is an enhancement and never a requirement: every hidden start
+  lives inside `@supports (animation-timeline: view())`, so a browser that
+  cannot follow the scroll simply shows the content, and with
   `prefers-reduced-motion: reduce` every one of them is switched off.
 - **It shows the product.** The correction panel is built from
   `public/landing/landing-fixture.json` — the same fixture the demonstration

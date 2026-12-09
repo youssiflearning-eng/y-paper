@@ -1,5 +1,6 @@
 import fixture from '../../public/landing/landing-fixture.json';
 import type { MarkingSpec } from '@/lib/marking/schema';
+import { CheckIcon, CrossIcon, LockIcon } from '@/components/ui/Icons';
 
 /**
  * What comes back: the correction, in the shape it arrives in.
@@ -18,7 +19,7 @@ export function CorrectionShowcase() {
   return (
     <section className="section" id="the-correction">
       <div className="show">
-        <div className="reveal">
+        <div>
           <p className="section__eyebrow">What comes back</p>
           <h2 className="section__title">
             The marks, and the reason for <em>every mark lost</em>.
@@ -28,74 +29,90 @@ export function CorrectionShowcase() {
             wanted instead, and the one habit that would have earned it.
           </p>
 
-          <ul className="show__list">
-            <li className="reveal reveal--slow">
-              <span className="show__tick" aria-hidden="true">
-                ✓
+          <ul className="show__points" style={{ marginTop: 32 }}>
+            <li className="show__point">
+              <span className="show__mark">
+                <CheckIcon size={16} />
               </span>
               <span>
                 <b>Every part is scored on its own.</b>
-                Two out of two here, one out of three there — the marks are written beside the
-                question, in your handwriting’s place, not hidden in a list.
+                <span>
+                  Two out of two here, one out of three there — written beside the question, in the
+                  place of the answer, not buried in a list.
+                </span>
               </span>
             </li>
-            <li className="reveal reveal--slow">
-              <span className="show__tick" aria-hidden="true">
-                ✓
+            <li className="show__point">
+              <span className="show__mark">
+                <CrossIcon size={16} />
               </span>
               <span>
                 <b>The reason, not just the number.</b>
-                The correction names the mistake — a missing unit, a rounded answer — and shows
-                the answer the mark scheme wanted.
+                <span>
+                  The correction names the mistake — a missing unit, a rounded answer — and shows
+                  the answer the mark scheme wanted.
+                </span>
               </span>
             </li>
-            <li className="reveal reveal--slow">
-              <span className="show__tick" aria-hidden="true">
-                ✓
+            <li className="show__point">
+              <span className="show__mark">
+                <LockIcon size={16} />
               </span>
               <span>
-                <b>Five pages a day, and a page that fails costs nothing.</b>
-                If a page cannot be marked, it is given straight back and you can try it again.
+                <b>Five pages a day, and a page that fails is free.</b>
+                <span>
+                  If a page cannot be marked it is handed straight back, so a bad connection never
+                  costs you a page.
+                </span>
               </span>
             </li>
           </ul>
         </div>
 
-        <div className="show__panel glass reveal reveal--fade" aria-label="An example correction">
-          <div className="show__panel-head">
-            <div>
-              <span className="show__panel-eyebrow">Correction</span>
-              <h3 className="show__panel-title">Page 1</h3>
+        <div className="specimen reveal" aria-label="An example correction">
+          <span className="specimen__tag">An example</span>
+          <div className="cp" style={{ border: 0 }}>
+            <div className="cp__head">
+              <span className="cp__title">Page 1 · the correction</span>
+              <span className="tag tag--brand">
+                {SPEC.total.awarded} / {SPEC.total.max} marks
+              </span>
             </div>
-            <span className="show__panel-total">
-              {SPEC.total.awarded} / {SPEC.total.max}
-            </span>
-          </div>
-
-          <div className="show__panel-body">
-            {withoutCard ? (
-              <div className="show__item">
-                <div className="show__item-head">
-                  <span className="show__tag">{withoutCard.qid} · full marks</span>
-                  <span className="show__score">{withoutCard.score?.text}</span>
+            <div className="cp__body">
+              {withoutCard ? (
+                <div className="cp__item">
+                  <div className="cp__q">
+                    <span>{withoutCard.qid}</span>
+                    <i>{withoutCard.score?.text}</i>
+                  </div>
+                  <p className="cp__text">
+                    The force on the ball, and its size. Written and correct.
+                  </p>
                 </div>
-                <p className="show__issue">
-                  The force on the ball, and its size. Written and correct.
-                </p>
-              </div>
-            ) : null}
+              ) : null}
 
-            {withCard?.card ? (
-              <div className="show__item show__item--wrong">
-                <div className="show__item-head">
-                  <span className="show__tag">{withCard.card.tag}</span>
-                  <span className="show__score show__score--bad">{withCard.score?.text}</span>
+              {withCard?.card ? (
+                <div className="cp__item">
+                  <div className="cp__q">
+                    <span>{withCard.card.tag}</span>
+                    <i>{withCard.score?.text}</i>
+                  </div>
+                  <p className="cp__text">{withCard.card.issue}</p>
+                  <p className="cp__text" style={{ marginTop: 8, color: 'var(--ink)' }}>
+                    {withCard.card.correction}
+                  </p>
+                  <p className="cp__text" style={{ marginTop: 8, color: 'var(--muted)' }}>
+                    {withCard.card.tip}
+                  </p>
                 </div>
-                <p className="show__issue">{withCard.card.issue}</p>
-                <p className="show__correction">{withCard.card.correction}</p>
-                <p className="show__tip">{withCard.card.tip}</p>
-              </div>
-            ) : null}
+              ) : null}
+            </div>
+            <div className="cp__foot">
+              <span className="hint">
+                <CheckIcon size={13} />
+                Marked against the mark scheme you brought
+              </span>
+            </div>
           </div>
         </div>
       </div>

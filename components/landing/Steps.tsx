@@ -1,9 +1,11 @@
+import { PenIcon, BoltIcon, TargetIcon } from '@/components/ui/Icons';
+
 /**
- * The three steps, each with a piece of the product in it.
+ * The three steps.
  *
- * The pictures are the product's own shapes — the picker, a page being written
- * on, a correction card — drawn in the product's own colours. Nothing here is
- * a screenshot, so nothing here can go out of date.
+ * Each one carries a small, true picture of the product: the picker's own
+ * chips, a line of ink on a ruled page, and a correction's own score. They are
+ * drawn here rather than screenshotted, so they cannot go stale.
  */
 export function Steps() {
   return (
@@ -13,54 +15,63 @@ export function Steps() {
         Three steps, and the page comes back <em>marked</em>.
       </h2>
       <p className="section__lead">
-        A paper you already have, a pen you already own, and a page at a time. Nothing is
-        uploaded to be marked except the page you press the button on.
+        A paper you already have, a pen you already own, and one page at a time. Nothing leaves
+        your device except the page you press the button on.
       </p>
 
       <div className="lp-steps">
-        <article className="lp-step glass reveal">
+        <article className="lp-step">
           <span className="lp-step__n">01</span>
           <h3 className="lp-step__title">Choose a paper</h3>
-          <p className="lp-step__body">
-            Biology, Chemistry and Physics — every year of the current syllabus, both sessions.
-            Bring the paper you have been given.
+          <p className="lp-step__text">
+            Biology, Chemistry and Physics — every year of the current syllabus, both series.
+            Then bring the paper you have been given.
           </p>
-          <div className="lp-step__art art-picker" aria-hidden="true">
-            <span className="is-on">Biology</span>
+          <div className="art-chips" aria-hidden="true">
+            <span data-on="true">Biology</span>
             <span>Chemistry</span>
             <span>Physics</span>
           </div>
         </article>
 
-        <article className="lp-step glass reveal reveal--slow">
+        <article className="lp-step">
           <span className="lp-step__n">02</span>
           <h3 className="lp-step__title">Write on the page</h3>
-          <p className="lp-step__body">
-            Write your answers straight on the question paper, on a tablet or a phone. The ink is
-            yours, on your device, and it is saved as you write.
+          <p className="lp-step__text">
+            Write your answers straight onto the question paper with the black pen, rub out a
+            mistake with the eraser, and the ink is saved as you write.
           </p>
-          <div className="lp-step__art art-write" aria-hidden="true">
-            <span className="art-write__q">Physics · Paper 2 · Question 3</span>
-            <span className="art-write__line">
+          <div className="art-write" aria-hidden="true">
+            <span className="art-write__q">
+              <PenIcon size={13} />
+              Physics · Paper 2 · 3(a)
+            </span>
+            <span className="art-write__rule">
               <span className="art-write__ink">W = mgh = 0.20 × 9.8 × 20</span>
             </span>
           </div>
         </article>
 
-        <article className="lp-step glass reveal reveal--later">
+        <article className="lp-step">
           <span className="lp-step__n">03</span>
-          <h3 className="lp-step__title">Get the correction</h3>
-          <p className="lp-step__body">
-            Each part is scored, the marks are written onto the page, and the correction says what
-            to fix — and why. A page that cannot be marked costs you nothing.
+          <h3 className="lp-step__title">Press “Mark this page”</h3>
+          <p className="lp-step__text">
+            Every part is scored against the mark scheme, the marks are written onto the page,
+            and the correction says what to fix — and why. A page that fails costs nothing.
           </p>
-          <div className="lp-step__art art-card" aria-hidden="true">
+          <div className="art-card" aria-hidden="true">
             <span className="art-card__row">
-              <span className="art-card__tag">3(a) · full marks</span>
+              <span className="art-card__tag">
+                <TargetIcon size={12} />
+                3(a) · full marks
+              </span>
               <span className="art-card__score">2/2</span>
             </span>
             <span className="art-card__row">
-              <span className="art-card__tag art-card__tag--bad">3(b) · −2 marks</span>
+              <span className="art-card__tag art-card__tag--bad">
+                <BoltIcon size={12} />
+                3(b) · −2 marks
+              </span>
               <span className="art-card__score art-card__score--bad">1/3</span>
             </span>
           </div>

@@ -39,7 +39,11 @@ export default async function WorkspacePage({
   return (
     <>
       <TopBar
-        user={{ name: auth.user.name, email: auth.user.email }}
+        user={{
+          name: auth.user.name,
+          email: auth.user.email,
+          picture: auth.user.picture,
+        }}
         code={`${code} · ${component}`}
       />
       <Workspace

@@ -1,12 +1,12 @@
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
   runTransaction,
   serverTimestamp,
   setDoc,
+  writeBatch,
   type DocumentData,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
@@ -234,4 +234,24 @@ export async function loadMarks(
     if (page > 0 && data.spec) out[page] = data.spec;
   }
   return out;
+}
+
+/**
+ * The ink of every page of a paper, taken away.
+ *
+ * Used when the question paper is replaced: the answers that were written on
+ * the old file would sit on the new one, which is worse than having nothing.
+ * The rules let the owner write their own pages, so the browser may do this.
+ */
+export async function clearInk(uid: string, paperId: string): Promise<void> {
+  const database = firestore();
+  const pages = await getDocs(collection(database, `users/${uid}/papers/${paperId}/pages`));
+  for (const page of pages.docs) {
+    const ops = await getDocs(collection(database, `users/${uid}/papers/${paperId}/pages/${page.id}/ops`));
+    if (ops.empty) continue;
+    const batch = writeBatch(database);
+    for (const op of ops.docs) batch.delete(op.ref);
+    batch.delete(page.ref);
+    await batch.commit();
+  }
 }

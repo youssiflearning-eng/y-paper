@@ -237,7 +237,7 @@ export function IpadDemo() {
         <div className="ipad__screen">
           <div className="ipad__appbar">
             <span className="ipad__brand">y-Paper</span>
-            <span className="ipad__chip">3 of 5 pages left today</span>
+            <span className="ipad__chip">2 of 5 pages left today</span>
           </div>
 
           <div className="ipad__stage">

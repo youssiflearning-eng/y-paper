@@ -7,41 +7,42 @@ import { SignInButton } from '@/components/SignInButton';
 import { Papers } from '@/components/landing/Papers';
 import { Steps } from '@/components/landing/Steps';
 import { CorrectionShowcase } from '@/components/landing/CorrectionShowcase';
+import { LockIcon, EyeOffIcon } from '@/components/ui/Icons';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * The entry screen.
  *
- * One long, light page: the bar, the hero with the live demonstration, the
- * papers, what the product does, what comes back, and the way in. It moves as
- * it is scrolled, because the browser can do that by itself.
+ * One long white page: a bar that spans the whole width, the hero with the live
+ * demonstration, the catalogue, how it works, what comes back, and the way in.
  */
 export default async function LandingPage() {
   const session = await getSession();
-  if (session?.user) redirect('/papers');
+  if (session?.user) redirect('/dashboard');
 
   return (
-    <main className="landing">
+    <main className="landing" id="main">
       <div className="progress" aria-hidden="true" />
-      <div className="landing__sky" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </div>
+      <div className="landing__sky" aria-hidden="true" />
 
       <header className="lp-bar">
-        <Wordmark size={26} />
+        <a className="lp-bar__brand" href="#top" aria-label="y-Paper, back to the top">
+          <Wordmark size={26} />
+        </a>
         <nav className="lp-nav" aria-label="The page">
           <a href="#papers">The papers</a>
           <a href="#how-it-works">How it works</a>
           <a href="#the-correction">What comes back</a>
         </nav>
+        <a className="btn btn--ghost lp-bar__cta" href="#start">
+          Get started
+        </a>
       </header>
 
-      <section className="hero">
-        <div className="hero__copy drift--up">
-          <p className="hero__eyebrow">Mark a paper, page by page</p>
+      <section className="hero" id="top">
+        <div className="hero__copy">
+          <p className="hero__eyebrow">Cambridge · A Level</p>
           <h1 className="hero__title">
             Write it on
             <br />
@@ -50,13 +51,17 @@ export default async function LandingPage() {
             Get it <em>marked</em>.
           </h1>
           <p className="hero__line">
-            Choose a paper, write your answers on the page, and have it marked page by page.
+            Open a past paper, write your answers on it with a pen, and have every part scored
+            against the mark scheme — with the reason for every mark you lost.
           </p>
-          <div className="hero__cta">
+          <div className="hero__cta" id="start">
             <SignInButton />
             <p className="hero__privacy">
-              Marking sends a picture of the page to {AI_NAME}, which reads the handwriting and
-              scores each part.
+              <LockIcon size={14} />
+              <span>
+                Marking sends a picture of the page to {AI_NAME}, which reads the handwriting and
+                scores each part.
+              </span>
             </p>
           </div>
         </div>
@@ -64,11 +69,6 @@ export default async function LandingPage() {
         <div className="hero__stage drift">
           <IpadDemo />
         </div>
-
-        <p className="hero__scroll" aria-hidden="true">
-          Scroll
-          <i />
-        </p>
       </section>
 
       <Papers />
@@ -77,17 +77,55 @@ export default async function LandingPage() {
 
       <CorrectionShowcase />
 
-      <section className="close">
-        <div className="close__panel glass reveal">
-          <Wordmark size={58} />
+      <section className="section section--tight">
+        <div className="show__points" style={{ maxWidth: '52ch' }}>
+          <div className="show__point">
+            <span className="show__mark">
+              <LockIcon size={16} />
+            </span>
+            <span>
+              <b>Your paper is yours.</b>
+              <span>
+                The file you bring, the ink you write and the correction you get live in your own
+                account. Nobody else can read them, and the rules say so rather than a promise.
+              </span>
+            </span>
+          </div>
+          <div className="show__point">
+            <span className="show__mark">
+              <EyeOffIcon size={16} />
+            </span>
+            <span>
+              <b>No page is kept by the model.</b>
+              <span>
+                The picture of a page exists for the length of one marking and is never stored as a
+                picture. The marks and the words come back to you.
+              </span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section className="close" id="end">
+        <div className="close__panel reveal">
+          <Wordmark size={52} />
           <h2 className="close__title">Your next paper is one page away.</h2>
           <div className="close__cta">
             <SignInButton />
+            <p className="hero__privacy close__privacy">
+              <LockIcon size={14} />
+              <span>Five pages a day. A page that fails costs nothing.</span>
+            </p>
           </div>
-          <p className="hero__privacy close__privacy">
-            Marking sends a picture of the page to {AI_NAME}, which reads the handwriting and
-            scores each part.
-          </p>
+        </div>
+
+        <div className="close__foot">
+          <span>© {new Date().getFullYear()} y-Paper</span>
+          <nav aria-label="The small print">
+            <a href="#papers">The papers</a>
+            <a href="#how-it-works">How it works</a>
+            <a href="#start">Get started</a>
+          </nav>
         </div>
       </section>
     </main>

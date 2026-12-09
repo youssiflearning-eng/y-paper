@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { extractPdfTextFromBlob } from './pdf';
-import { savePaper, uploadPaperFile } from '@/lib/firebase/store';
+import { savePaper, uploadPaperFile, type PaperMeta } from '@/lib/firebase/store';
 
 interface Props {
   uid: string;
@@ -12,7 +12,10 @@ interface Props {
   session: string;
   component: string;
   title: string;
-  onDone: () => void;
+  /** The paper already open, when this is a replacement rather than a first upload. */
+  existing?: PaperMeta | null;
+  onDone: (meta: PaperMeta) => void;
+  onCancel?: () => void;
 }
 
 /**
@@ -24,6 +27,11 @@ interface Props {
  *
  * The mark scheme can wait: the paper is written on and kept straight away,
  * and the mark scheme can be added afterwards, in the paper itself.
+ *
+ * It can also be brought a second time. A student who picked the wrong file
+ * can put the right one in its place, and the ink that was written on the old
+ * file is cleared with it — otherwise the answers would sit on the wrong
+ * paper.
  */
 export function BringPaper({
   uid,
@@ -33,12 +41,16 @@ export function BringPaper({
   session,
   component,
   title,
+  existing,
   onDone,
+  onCancel,
 }: Props) {
   const [question, setQuestion] = useState<File | null>(null);
   const [markScheme, setMarkScheme] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const replacing = Boolean(existing);
 
   async function submit() {
     if (!question) return;
@@ -47,6 +59,8 @@ export function BringPaper({
     try {
       const sourcePath = await uploadPaperFile(uid, paperId, question, 'source');
 
+      // A new question paper means the mark scheme may not match it any more,
+      // so the scheme that was there is dropped unless a new one comes with it.
       let markSchemeText: string | null = null;
       let markSchemeVersion = 0;
       if (markScheme) {
@@ -56,7 +70,7 @@ export function BringPaper({
         markSchemeVersion = 1;
       }
 
-      await savePaper(uid, paperId, {
+      const next: PaperMeta = {
         code,
         year,
         session,
@@ -66,9 +80,10 @@ export function BringPaper({
         markSchemeText,
         markSchemeVersion,
         pageCount: null,
-      });
+      };
+      await savePaper(uid, paperId, next);
 
-      onDone();
+      onDone(next);
     } catch (cause) {
       console.error('[paper] the files could not be saved:', cause);
       setError('The files could not be saved. Please try again.');
@@ -80,14 +95,20 @@ export function BringPaper({
   return (
     <div className="danger-zone" style={{ borderColor: 'var(--line)' }}>
       <div className="form-field">
-        <label htmlFor="question">The question paper (PDF)</label>
+        <label htmlFor="question">
+          {replacing ? 'The question paper again (PDF)' : 'The question paper (PDF)'}
+        </label>
         <input
           id="question"
           type="file"
           accept="application/pdf,.pdf"
           onChange={(event) => setQuestion(event.target.files?.[0] ?? null)}
         />
-        <small>The paper you will write on. It stays in your own private space.</small>
+        <small>
+          {replacing
+            ? 'Putting the right file in place of the wrong one. The writing on the old file is cleared.'
+            : 'The paper you will write on. It stays in your own private space.'}
+        </small>
       </div>
 
       <div className="form-field">
@@ -106,14 +127,21 @@ export function BringPaper({
 
       {error ? <p className="notice notice--err">{error}</p> : null}
 
-      <button
-        type="button"
-        className="btn btn--primary"
-        onClick={submit}
-        disabled={!question || busy}
-      >
-        {busy ? 'Opening the paper…' : 'Open this paper'}
-      </button>
+      <div className="ws__scheme-actions">
+        <button
+          type="button"
+          className="btn btn--primary"
+          onClick={submit}
+          disabled={!question || busy}
+        >
+          {busy ? 'Opening the paper…' : replacing ? 'Use this paper' : 'Open this paper'}
+        </button>
+        {onCancel ? (
+          <button type="button" className="btn btn--ghost" onClick={onCancel} disabled={busy}>
+            Keep the paper I have
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

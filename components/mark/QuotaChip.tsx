@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { QuotaState } from '@/lib/quota';
+import { CloseIcon } from '@/components/ui/Icons';
 
 interface Props {
   quota: QuotaState | null;
@@ -9,10 +10,12 @@ interface Props {
 }
 
 /**
- * The chip.
+ * The pages-left chip.
  *
  * It is derived from the last server response, never from a local counter, and
  * it is refetched when the tab regains focus and when the window rolls over.
+ * When the five are gone it says so in words and offers the time the next one
+ * comes back — it never silently disables a button.
  */
 export function QuotaChip({ quota, onOpenBlocked }: Props) {
   const [open, setOpen] = useState(false);
@@ -26,43 +29,71 @@ export function QuotaChip({ quota, onOpenBlocked }: Props) {
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
-  if (!quota) {
-    // Offline or unknown: the chip shows nothing rather than a guess, and the
-    // server decides.
-    return null;
-  }
+  if (!quota) return null;
 
   const blocked = quota.remaining <= 0;
-  const label = blocked
-    ? `No pages left today · ${quota.used} of ${quota.limit} used`
-    : `${quota.remaining} of ${quota.limit} pages left today`;
+  const label = blocked ? 'No pages left' : `${quota.remaining} of ${quota.limit} pages`;
 
   return (
     <>
       <button
         type="button"
         className={`quota${blocked ? ' quota--low' : ''}`}
-        onClick={() => (blocked ? (setOpen(true), onOpenBlocked?.()) : undefined)}
-        aria-label={blocked ? `No pages left today, next at ${nextAt(quota)}` : label}
+        onClick={() => {
+          setOpen(true);
+          if (blocked) onOpenBlocked?.();
+        }}
+        aria-label={
+          blocked
+            ? `No pages left today, the next one is available at ${nextAt(quota)}`
+            : `${quota.remaining} of ${quota.limit} pages left today`
+        }
       >
+        <i aria-hidden="true">
+          {Array.from({ length: quota.limit }, (_, index) => (
+            <b key={index} data-on={index < quota.remaining} />
+          ))}
+        </i>
         {label}
       </button>
 
-      {open && blocked ? (
+      {open ? (
         <div className="sheet-backdrop" onClick={() => setOpen(false)}>
           <div
-            className="sheet"
+            className="sheet-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Daily limit"
+            aria-label="The daily limit"
             onClick={(event) => event.stopPropagation()}
           >
-            <h2 style={{ margin: '0 0 8px', fontSize: 17 }}>You have marked {quota.used} pages today.</h2>
-            <p style={{ margin: '0 0 14px', color: 'var(--muted)', fontSize: 14 }}>
-              The next one is available at {nextAt(quota)}, in {countdown(quota)}.
+            <div className="sheet-modal__head">
+              <h2>{blocked ? 'That is all five for today.' : 'Five pages a day.'}</h2>
+              <button
+                type="button"
+                className="tool tool--icon"
+                onClick={() => setOpen(false)}
+                aria-label="Close"
+              >
+                <CloseIcon size={15} />
+              </button>
+            </div>
+            <p>
+              {blocked
+                ? `You have marked ${quota.used} of ${quota.limit} pages. The next one comes back at ${nextAt(quota)} — in ${countdown(quota)}.`
+                : `You have marked ${quota.used} of ${quota.limit} pages today. Pages reset every 24 hours, and a page that fails to mark is given straight back.`}
             </p>
-            <button type="button" className="btn" onClick={() => setOpen(false)}>
-              Close
+            <div className="meter" aria-hidden="true">
+              {Array.from({ length: quota.limit }, (_, index) => (
+                <i key={index} data-on={index < quota.remaining} />
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn--ink btn--block"
+              onClick={() => setOpen(false)}
+              style={{ marginTop: 18 }}
+            >
+              Got it
             </button>
           </div>
         </div>
