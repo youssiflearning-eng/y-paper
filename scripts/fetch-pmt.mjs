@@ -54,7 +54,9 @@ async function get(url) {
 }
 
 /** Every PDF address on a listing page, decoded, de-duplicated. */
-function pdfs(html) {
+function pdfs(rawHtml) {
+  // some pages hand the links over inside JSON, where the slashes are escaped
+  const html = rawHtml.replace(/\\\//g, "/");
   const found = new Set();
   const add = (raw) => {
     let url = raw.replace(/&amp;/g, "&").trim();
@@ -186,6 +188,10 @@ async function main() {
       console.log(
         `${subject.key} p${paper}: ${html.length}b title="${title}" pdfs=${files.length} download=${html.includes("/download/")}`,
       );
+      if (files.length === 0) {
+        const at = html.indexOf("/download/");
+        console.log(`sample(${at}): ${html.slice(Math.max(0, at - 160), at + 240).replace(/\s+/g, " ")}`);
+      }
       let kept = 0;
       for (const url of files) {
         const parsed = slugFrom(url);
