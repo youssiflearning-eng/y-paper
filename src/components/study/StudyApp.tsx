@@ -512,37 +512,13 @@ export function StudyApp() {
   }
 
   return (
-    <div className="v3-workspace study-shell min-h-dvh bg-blush lg:flex">
-      <aside className="study-sidebar sticky top-0 z-30 hidden h-dvh w-[264px] shrink-0 flex-col border-r border-blush-border bg-white px-5 py-6 lg:flex">
-        <Link href="/" aria-label="Y-Paper home" className="flex w-fit items-center rounded-md"><Logo className="w-[7.5rem]" /></Link>
-        <p className="mt-10 px-3 text-xs font-semibold text-burgundy/50">{copy.sideLabel}</p>
-        <nav aria-label={copy.navLabel} className="mt-3 space-y-1">
-          {navItems.map((item) => <button key={item.id} type="button" onClick={() => navigate(item.id)} aria-current={view === item.id ? "page" : undefined} className={`app-nav-item ${view === item.id ? "app-nav-item--active" : ""}`}><NavIcon view={item.id} />{item.label}</button>)}
-        </nav>
-        <div className="mt-auto rounded-2xl border border-blush-border bg-blush p-4">
-          <span className="flex items-center gap-2 text-xs font-medium text-burgundy/70"><span className={`size-2 rounded-full ${cloudState === "error" ? "bg-burgundy" : "bg-burgundy/70"}`} />{!user ? "Saved on this device" : cloudState === "error" ? copy.syncNeedsAttention : cloudState === "saving" ? copy.syncSaving : cloudState === "connecting" ? copy.syncConnecting : copy.syncLive}</span>
-          <p className="mt-3 truncate text-sm font-semibold">{user?.displayName ?? user?.email ?? "On this device"}</p>
-          <button type="button" onClick={() => setEditingSetup(true)} className="mt-3 block text-xs font-medium text-burgundy/70 underline underline-offset-4 hover:text-burgundy">Edit subjects</button>
-          <button type="button" onClick={() => user ? void signOutUser() : setShowSignIn(true)} className="mt-2 text-xs font-medium text-burgundy/70 underline underline-offset-4 hover:text-burgundy">{user ? authCopy.signOut : "Sign in to sync"}</button>
-        </div>
-      </aside>
+    <div className="v3-workspace study-shell min-h-dvh bg-blush">
 
       <div className="min-w-0 flex-1">
-        <header className="study-topbar sticky top-0 z-20 border-b border-blush-border bg-white/95 backdrop-blur-sm">
-          <div className="flex min-h-16 items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
-            <Link href="/" aria-label="Y-Paper home" className="flex items-center rounded-md lg:hidden"><Logo className="w-[5.5rem]" /></Link>
-            <div className="hidden min-w-0 lg:block"><p className="truncate text-sm font-semibold">{pageTitle(view)}</p><p className="mt-0.5 text-xs text-burgundy/60">{user?.email ?? "Saved on this device"}</p></div>
-            <button type="button" className="v3-search-trigger" onClick={()=>setSearchOpen(true)} aria-label="Search study space"><Search size={18}/><span>Search</span><kbd>⌘ K</kbd></button>
-            <span className={`ml-auto hidden items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium sm:flex ${cloudState === "error" ? "border-burgundy/40 bg-blush" : "border-blush-border bg-white"}`} role="status"><span className={`size-2 rounded-full ${cloudState === "error" ? "bg-burgundy" : "bg-burgundy/70"}`} />{!user ? "Saved on this device" : cloudState === "error" ? copy.syncNeedsAttention : cloudState === "saving" ? copy.syncSaving : cloudState === "connecting" ? copy.syncConnecting : copy.syncLive}</span>
-            <button type="button" onClick={() => navigate("planner")} className="btn btn-primary btn-sm hidden md:inline-flex">Plan a session <ArrowIcon /></button>
-            <button type="button" onClick={() => setEditingSetup(true)} className="hidden text-xs font-medium underline underline-offset-4 sm:inline-flex">Edit subjects</button>
-            <button type="button" onClick={() => setEditingSetup(true)} className="btn btn-ghost btn-sm sm:hidden">Setup</button>
-            <button type="button" onClick={() => user ? void signOutUser() : setShowSignIn(true)} className="btn btn-ghost btn-sm lg:hidden">{user ? authCopy.signOut : "Sign in"}</button>
-          </div>
-        </header>
+        <AppNav view={view} navigate={navigate} onSearch={() => setSearchOpen(true)} signedIn={Boolean(user)} onSignIn={() => setShowSignIn(true)} onSignOut={() => void signOutUser()} onEditSubjects={() => setEditingSetup(true)} />
 
         {!online ? <div className="v3-offline-banner" role="status">You’re offline. Your work on this device remains available; external materials need a connection.</div> : null}
-        <main className="study-main mx-auto max-w-[1180px] px-4 py-6 sm:px-7 sm:py-8 lg:px-10">
+        <main id="app-main" tabIndex={-1} className="study-main mx-auto max-w-[1180px] px-4 py-6 sm:px-7 sm:py-8 lg:px-10">
           {cloudState === "error" ? <section className="mb-6 flex items-start gap-3 rounded-2xl border border-blush-border bg-white p-4" role="alert"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-highlight font-semibold">!</span><div><h2 className="font-semibold">{copy.syncNeedsAttention}</h2><p className="mt-1 max-w-3xl text-sm leading-6 text-burgundy/70">{cloudMessage}</p><button type="button" onClick={() => setProfileAttempt((attempt) => attempt + 1)} className="mt-2 text-sm font-semibold text-burgundy underline underline-offset-4">Retry sync</button></div></section> : null}
           {actionError ? <p role="alert" className="mb-4 text-sm font-medium">{copy.genericError}</p> : null}
           {saveNotice ? <p role="status" className="mb-4 text-sm font-semibold">{saveNotice}</p> : null}
@@ -615,6 +591,50 @@ export function StudyApp() {
       <nav aria-label={copy.navLabel} className="study-mobile-nav fixed inset-x-0 bottom-0 z-40 lg:hidden"><LiquidGlass className="v3-mobile-glass" radius={16} bezel={10} tint="rgba(254,240,240,.92)" interactive={false}><span className="v3-mobile-grid">{([{id:"dashboard",label:"Home"},{id:"papers",label:"Papers"},{id:"practice",label:"Practice"},{id:"progress",label:"Progress"},{id:"tools",label:"More"}] as {id:View;label:string}[]).map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => navigate(item.id)} className={`mobile-nav-item${view === item.id ? " mobile-nav-item--active" : ""}`}><NavIcon view={item.id} /><span>{item.label}</span></button>)}</span></LiquidGlass></nav>
       {searchOpen ? <GlobalSearch subjects={activeSubjects} notes={notes} plan={studyPlan} records={store.records} owner={user?.uid ?? "guest"} onClose={()=>setSearchOpen(false)} onNavigate={navigateSearch}/> : null}
     </div>
+  );
+}
+
+function AppNav({ view, navigate, onSearch, signedIn, onSignIn, onSignOut, onEditSubjects }: { view: View; navigate: (view: View) => void; onSearch: () => void; signedIn: boolean; onSignIn: () => void; onSignOut: () => void; onEditSubjects: () => void }) {
+  const primary: { id: View; label: string }[] = [
+    { id: "dashboard", label: "Home" },
+    { id: "papers", label: "Papers" },
+    { id: "practice", label: "Practice" },
+    { id: "planner", label: "Plan" },
+    { id: "progress", label: "Progress" },
+    { id: "notebook", label: "Notebook" },
+  ];
+  const overflow: { id: View; label: string }[] = [
+    { id: "topics", label: "Topic questions" },
+    { id: "tools", label: "Tools" },
+  ];
+  const inOverflow = overflow.some((item) => item.id === view);
+  return (
+    <header className="app-topnav">
+      <a href="#app-main" className="app-skip">Skip to content</a>
+      <Link href="/" aria-label="Y-Paper home" className="app-topnav-mark"><Logo className="w-[5.5rem]" /></Link>
+      <nav aria-label={copy.navLabel} className="app-topnav-items">
+        {primary.map((item) => (
+          <button key={item.id} type="button" onClick={() => navigate(item.id)} aria-current={view === item.id ? "page" : undefined} className={`app-topnav-item${view === item.id ? " is-active" : ""}`}>{item.label}</button>
+        ))}
+        <details className="app-topnav-more">
+          <summary className={inOverflow ? "is-active" : ""}>More</summary>
+          <div className="app-topnav-menu">
+            {overflow.map((item) => (
+              <button key={item.id} type="button" onClick={() => navigate(item.id)} aria-current={view === item.id ? "page" : undefined}>{item.label}</button>
+            ))}
+            <button type="button" onClick={onEditSubjects}>Edit subjects</button>
+          </div>
+        </details>
+      </nav>
+      <div className="app-topnav-right">
+        <button type="button" className="v3-search-trigger" onClick={onSearch} aria-label="Search study space"><Search size={18}/><span>Search</span><kbd>⌘ K</kbd></button>
+        {signedIn ? (
+          <button type="button" onClick={onSignOut} className="btn btn-ghost btn-sm">{authCopy.signOut}</button>
+        ) : (
+          <button type="button" onClick={onSignIn} className="btn btn-ghost btn-sm">Sign in to sync</button>
+        )}
+      </div>
+    </header>
   );
 }
 

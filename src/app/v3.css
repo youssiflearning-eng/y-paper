@@ -107,3 +107,27 @@ html[data-motion="2"] .v3-workspace .app-nav-item{transition:none}
 .v3-nav-menu nav a{display:flex;align-items:center;min-height:44px;padding:0 12px;color:var(--ink-2);font-size:.95rem;font-weight:500;border-radius:8px}
 .v3-nav-menu nav a:hover,.v3-nav-menu nav a:focus-visible{background:var(--surface-sunken);outline:none}
 @media(max-width:767px){.v3-nav-menu{display:block}.v3-landing-nav .v3-button{white-space:nowrap;padding-inline:14px}}
+
+/* App top bar: one bar, the map (v4 section 13.3-13.4). Solid at rest; no sidebar. */
+.app-topnav{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:24px;height:64px;padding-inline:max(24px,calc((100vw - 1180px)/2));background:var(--bg);border-bottom:1px solid var(--line)}
+.app-topnav-mark{display:block;flex:none;width:96px;color:var(--brand);border-radius:6px}
+.app-topnav-mark svg{display:block;width:100%;height:auto}
+.app-topnav-items{display:flex;align-items:center;gap:4px;min-width:0;flex:1}
+.app-topnav-item,.app-topnav-more>summary{min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;color:var(--ink-2);font-size:.875rem;font-weight:500;cursor:pointer;background:transparent;border:0;position:relative;white-space:nowrap;list-style:none}
+.app-topnav-more>summary::-webkit-details-marker{display:none}
+.app-topnav-item:hover,.app-topnav-more>summary:hover{background:rgb(93 2 42 / .04)}
+.app-topnav-item:active{transform:scale(.98)}
+.app-topnav-item:focus-visible,.app-topnav-more>summary:focus-visible,.app-topnav-menu button:focus-visible,.app-topnav-right button:focus-visible,.app-topnav-mark:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.app-topnav-item.is-active,.app-topnav-more>summary.is-active{color:var(--brand);font-weight:600}
+.app-topnav-item.is-active::after,.app-topnav-more>summary.is-active::after{content:"";position:absolute;left:12px;right:12px;bottom:6px;height:2px;background:var(--brand);border-radius:2px}
+.app-topnav-more{position:relative}
+.app-topnav-menu{position:absolute;top:calc(100% + 8px);left:0;z-index:40;display:grid;min-width:220px;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--e3)}
+.app-topnav-menu button{min-height:44px;padding:0 12px;text-align:left;border-radius:8px;color:var(--ink-2);font-size:.9rem;font-weight:500;background:transparent;border:0;cursor:pointer}
+.app-topnav-menu button:hover{background:var(--brand-tint)}
+.app-topnav-menu button[aria-current="page"]{color:var(--brand);font-weight:600}
+.app-topnav-right{display:flex;align-items:center;gap:12px;margin-left:auto;flex:none}
+.app-skip{position:absolute;left:8px;top:-48px;z-index:60;padding:8px 12px;background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;color:var(--brand)}
+.app-skip:focus{top:8px}
+@media(max-width:1023px){.app-topnav{padding-inline:20px;gap:12px}.app-topnav-item{padding:0 8px}}
+@media(max-width:767px){.app-topnav{height:56px;padding-inline:16px}.app-topnav-items{display:none}.app-topnav-right{margin-left:auto}.app-topnav-mark{width:84px}}
+.study-main:focus{outline:none}
