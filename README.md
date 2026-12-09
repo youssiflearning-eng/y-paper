@@ -115,15 +115,30 @@ button anywhere and no code path that returns credits by hand.
 
 ## Real papers
 
-The catalogue is metadata, not content: 693 extended papers (Paper 2, 4 and 6, every variant,
-May/June 2026 back to October/November 2015, Chemistry 0620, Biology 0610, Physics 0625).
+The papers come from Physics & Maths Tutor (physicsandmathstutor.com). Nothing is copied into
+this repository: `scripts/fetch-pmt.mjs` reads PMT's own listing pages, keeps every Cambridge
+IGCSE Chemistry 0620, Biology 0610 and Physics 0625 file for Papers 2, 4 and 6 from 2015 on,
+checks that each address answers, and writes the result to `src/lib/pmt.generated.json`:
 
-Pointing a paper at its real file is one of two things:
+```
+npm run pmt                 # read PMT and rewrite src/lib/pmt.generated.json
+npm run pmt -- --no-check   # skip the reachability check
+```
 
-- an exact link in `src/lib/paperLinks.ts` (four Chemistry papers are already pointed at the
-  files in Drive), or
-- `NEXT_PUBLIC_PAPER_URL_TEMPLATE`, a pattern for whichever host you use, with tokens
-  `{syllabus}`, `{paper}`, `{variant}`, `{year}`, `{session}`, `{sessionCode}`, `{code}`.
+It also runs as `prebuild`, so every Vercel build starts from a freshly checked list. The
+catalogue in `src/lib/catalogue.ts` is built from that file, which means a paper is only listed
+if its question paper can actually be opened. If the file is empty — a machine with no network —
+the catalogue falls back to the session pattern Cambridge prints, and each paper says plainly
+that no file is linked.
 
-With neither, the button is drawn but disabled and says the file is not linked yet. The app
-never guesses a URL.
+A paper opens at `/paper/<slug>/read`, which streams the PDF through
+`/api/paper-file/<slug>?type=qp|ms` so it renders inside the app on our own address instead of in
+a tab on someone else's site. `paperFiles()` in `src/lib/paperLinks.ts` is the single place that
+knows where a file lives.
+
+### Copyright
+
+All papers and mark schemes are the property of PMT and Cambridge International Assessment. They
+are shown by link only, for personal study. y-Paper is not affiliated with PMT or Cambridge. The
+full text lives at `/terms`, and the reader repeats a short attribution under the file. If a
+rights holder asks for a link to be removed, delete it from `pmt.generated.json` and redeploy.

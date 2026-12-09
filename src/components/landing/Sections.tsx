@@ -323,7 +323,13 @@ export function Closing() {
             <span aria-hidden>·</span>
             <a href="mailto:hello@y-paper.app">Contact</a>
           </nav>
-          <p className="small muted site-footer__note">Your pages are yours. Only you can see them.</p>
+          <p className="small muted site-footer__note">
+            Your pages are yours. Only you can see them. Past papers and mark schemes are hosted by{" "}
+            <a href="https://www.physicsandmathstutor.com" target="_blank" rel="noopener noreferrer">
+              Physics &amp; Maths Tutor
+            </a>{" "}
+            and remain their copyright and Cambridge International&rsquo;s.
+          </p>
         </footer>
       </div>
     </section>
