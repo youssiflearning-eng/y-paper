@@ -106,6 +106,14 @@ function WorkspaceInner() {
     saveInk(paper.id, n, next);
   };
 
+  // read the paper's own mark scheme while the student is still writing, so the
+  // moment they press Mark the scheme is already in hand and the page does not
+  // wait on a PDF download first
+  useEffect(() => {
+    if (!paper || !paperFiles(paper)?.ms) return;
+    void markSchemeText(paperSlug(paper));
+  }, [paper]);
+
   // the width of a page on screen, so a typed answer is the same size whether it
   // is typed or written
   useEffect(() => {
