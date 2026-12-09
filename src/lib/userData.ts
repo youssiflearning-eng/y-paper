@@ -79,7 +79,7 @@ function requireDb() {
 export async function ensureUserDoc(
   uid: string,
   profile: { displayName?: string | null; email?: string | null; photoURL?: string | null },
-): Promise<void> {
+): Promise<StudentPreferences | null> {
   const firestore = requireDb();
   const ref = doc(firestore, "users", uid);
   const snapshot = await getDoc(ref);
@@ -91,14 +91,18 @@ export async function ensureUserDoc(
       createdAt: serverTimestamp(),
       lastActiveAt: serverTimestamp(),
     });
-  } else {
-    await setDoc(ref, { lastActiveAt: serverTimestamp() }, { merge: true });
+    return null;
   }
+  // The profile read also contains preferences: do not perform a second network round-trip
+  // before showing the app. Refresh activity in the background so it cannot delay setup.
+  void setDoc(ref, { lastActiveAt: serverTimestamp() }, { merge: true }).catch((error) => {
+    console.warn("Y-Paper activity timestamp update failed", error);
+  });
+  return readStudentPreferences(snapshot.data()?.preferences);
 }
 
-export async function getStudentPreferences(uid: string): Promise<StudentPreferences | null> {
-  const snapshot = await getDoc(doc(requireDb(), "users", uid));
-  const saved = snapshot.data()?.preferences as Partial<StudentPreferences> | undefined;
+function readStudentPreferences(value: unknown): StudentPreferences | null {
+  const saved = value as Partial<StudentPreferences> | undefined;
   if (!saved?.setupComplete || !saved.subjects?.length) return null;
   const session = saved.examSession;
   const validSession = session === "feb-march" || session === "may-june" || session === "oct-nov" ? session : "may-june";
@@ -114,6 +118,11 @@ export async function getStudentPreferences(uid: string): Promise<StudentPrefere
     remindersEnabled: saved.remindersEnabled ?? false,
     setupComplete: true,
   };
+}
+
+export async function getStudentPreferences(uid: string): Promise<StudentPreferences | null> {
+  const snapshot = await getDoc(doc(requireDb(), "users", uid));
+  return readStudentPreferences(snapshot.data()?.preferences);
 }
 
 export async function saveStudentPreferences(uid: string, preferences: StudentPreferences): Promise<void> {

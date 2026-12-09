@@ -95,7 +95,7 @@
   .setup-private, .setup-cancel { color: rgb(93 2 42 / .65); font-size: .78rem; }
   .setup-cancel { text-decoration: underline; text-underline-offset: 4px; }
   .setup-progress-row { display: flex; align-items: center; gap: 1rem; margin: 1.65rem 0 2.1rem; }
-  .setup-progress { display: grid; flex: 1; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .45rem; }
+  .setup-progress { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .45rem; }
   .setup-progress span { height: 5px; border-radius: 999px; background: rgb(93 2 42 / .12); }
   .setup-progress .setup-progress__active { background: #5d022a; }
   .setup-step-count { flex: 0 0 auto; color: #5d022a; font-size: .7rem; font-weight: 700; }
@@ -292,4 +292,80 @@
     .optical-lens, .setup-glass-detail { animation: none; }
     .landing-sticky-bar { transition: none; }
   }
+}
+
+/* Y-Paper's refreshed glass and editorial system. The surface keeps its
+   solid blush/burgundy foundations; only glass surfaces use translucency. */
+.landing-shell { background: #fef0f0; }
+.landing-header { min-height: 82px; }
+.landing-hero { position: relative; min-height: min(770px, calc(100svh - 82px)); gap: clamp(2.5rem, 6vw, 6rem); padding-top: clamp(3.5rem, 8vw, 7rem); padding-bottom: clamp(4rem, 8vw, 7rem); }
+.landing-hero::before { position: absolute; z-index: 0; top: 14%; right: 4%; width: clamp(15rem, 32vw, 29rem); aspect-ratio: 1; border: 1px solid rgb(93 2 42 / .09); border-radius: 50%; content: ""; pointer-events: none; }
+.landing-copy, .landing-demo-wrap { position: relative; z-index: 1; }
+.landing-copy { max-width: 590px; }
+.landing-title { font-size: clamp(3.8rem, 7vw, 7rem); letter-spacing: -.085em; line-height: .9; }
+.landing-intro { max-width: 31rem; margin-top: 1.45rem; font-size: clamp(1rem, 1.2vw, 1.12rem); line-height: 1.75; }
+.landing-action .btn { box-shadow: 0 12px 28px rgb(93 2 42 / .19); }
+.landing-trust { max-width: 27rem; }
+.worked-card { overflow: hidden; border: 1px solid rgb(255 255 255 / .48); border-radius: 30px; background: rgb(93 2 42 / .93); padding: clamp(1rem, 2vw, 1.35rem); box-shadow: 0 34px 90px rgb(93 2 42 / .2), inset 0 1px 0 rgb(255 255 255 / .55); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+.worked-card::before { z-index: 0; top: 4%; right: -7%; width: 47%; height: 24%; border: 1px solid rgb(255 255 255 / .55); background: rgb(255 255 255 / .19); box-shadow: inset 0 1px 1px rgb(255 255 255 / .7), 0 10px 36px rgb(255 255 255 / .08); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
+.worked-card__chrome, .worked-paper { z-index: 1; }
+.worked-paper { border-radius: 20px; box-shadow: 0 15px 34px rgb(30 0 14 / .12); }
+.worked-paper__foot a { color: #5d022a; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.worked-paper__foot a:hover { text-decoration-thickness: 2px; }
+.landing-method { gap: clamp(2rem, 8vw, 8rem); border-top-color: rgb(93 2 42 / .22); }
+.method-step { border-radius: 20px; background: rgb(255 255 255 / .58); padding: 1.35rem; transition: transform .24s ease, background-color .24s ease, box-shadow .24s ease; }
+.method-step:hover { transform: translateY(-3px); background: #fff; box-shadow: 0 16px 36px rgb(93 2 42 / .08); }
+.landing-sticky-bar { border-color: rgb(255 255 255 / .78); background: rgb(255 255 255 / .72); box-shadow: 0 12px 32px rgb(93 2 42 / .1); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); }
+
+.study-shell { background: #fef0f0; }
+.study-sidebar { border-right-color: rgb(93 2 42 / .1); background: rgb(255 255 255 / .83); box-shadow: 8px 0 40px rgb(93 2 42 / .035); }
+.study-sidebar > a { padding: .65rem .75rem; border-radius: 14px; background: #fff; box-shadow: 0 5px 20px rgb(93 2 42 / .07); }
+.study-sidebar > p { margin-top: 2.4rem; letter-spacing: .1em; text-transform: uppercase; }
+.app-nav-item { position: relative; min-height: 50px; border-radius: 14px; transition: background-color .2s ease, color .2s ease, transform .2s ease; }
+.app-nav-item:hover { transform: translateX(2px); }
+.app-nav-item--active { background: rgb(93 2 42 / .095); }
+.app-nav-item--active::before { position: absolute; top: 10px; bottom: 10px; left: 0; width: 3px; border-radius: 9px; background: #5d022a; content: ""; }
+.study-topbar { border-color: rgb(255 255 255 / .72); background: rgb(255 255 255 / .74); box-shadow: 0 6px 24px rgb(93 2 42 / .045); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); }
+.study-main { max-width: 1280px; padding-top: clamp(1.5rem, 3vw, 2.7rem); padding-bottom: calc(3rem + env(safe-area-inset-bottom)); }
+.study-main .rounded-2xl.border.border-blush-border.bg-white { border-color: rgb(255 255 255 / .9); background: rgb(255 255 255 / .79); box-shadow: 0 12px 32px rgb(93 2 42 / .055), inset 0 1px 0 #fff; -webkit-backdrop-filter: blur(12px) saturate(1.15); backdrop-filter: blur(12px) saturate(1.15); transition: box-shadow .22s ease, transform .22s ease; }
+.study-main .rounded-2xl.border.border-blush-border.bg-white:hover { box-shadow: 0 16px 38px rgb(93 2 42 / .085), inset 0 1px 0 #fff; }
+.dashboard-hero { min-height: 250px; border: 1px solid rgb(255 255 255 / .25); box-shadow: 0 20px 52px rgb(93 2 42 / .17), inset 0 1px 0 rgb(255 255 255 / .18); }
+.dashboard-hero::after { position: absolute; top: 50%; right: 3%; width: min(36vw, 340px); aspect-ratio: 1; border: 1px solid rgb(255 255 255 / .18); border-radius: 50%; background: rgb(255 255 255 / .06); content: ""; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transform: translateY(-50%); pointer-events: none; }
+.study-mobile-nav { border-color: rgb(255 255 255 / .8); background: rgb(255 255 255 / .82); box-shadow: 0 -8px 30px rgb(93 2 42 / .1); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); }
+.mobile-nav-item { min-height: 52px; transition: background-color .18s ease, transform .18s ease; }
+.mobile-nav-item--active { background: rgb(93 2 42 / .1); }
+.setup-shell { background: #fef0f0; }
+.setup-card { border: 1px solid rgb(255 255 255 / .86); background: rgb(255 255 255 / .76); box-shadow: 0 28px 90px rgb(93 2 42 / .13), inset 0 1px 0 #fff; -webkit-backdrop-filter: blur(24px) saturate(1.35); backdrop-filter: blur(24px) saturate(1.35); }
+.setup-card::after { border-color: rgb(255 255 255 / .72); }
+.setup-progress span { transition: background-color .25s ease, transform .25s ease; }
+.setup-subject { border-color: rgb(93 2 42 / .15); border-radius: 16px; background: rgb(255 255 255 / .78); transition: border-color .18s ease, background-color .18s ease, transform .18s ease, box-shadow .18s ease; }
+.setup-subject:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgb(93 2 42 / .08); }
+.setup-subject--selected { border-color: #5d022a; background: rgb(254 240 240 / .84); box-shadow: inset 0 0 0 1px rgb(93 2 42 / .12); }
+.setup-subject__mark { transition: transform .2s ease, background-color .2s ease; }
+.setup-subject--selected .setup-subject__mark { transform: scale(1.04); }
+
+@media (max-width: 760px) {
+  .landing-hero { padding-top: 2.7rem; }
+  .landing-hero::before { top: 5%; right: -20%; }
+  .landing-title { font-size: clamp(3.45rem, 13vw, 5.4rem); }
+  .worked-card { border-radius: 24px; }
+  .study-main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .method-step, .app-nav-item, .mobile-nav-item, .setup-subject { transition: none; }
+  .method-step:hover, .app-nav-item:hover, .setup-subject:hover { transform: none; }
+}
+.setup-plan-list { display: grid; max-height: 36vh; gap: .7rem; overflow: auto; padding-right: .15rem; }
+.setup-goal-row { grid-template-columns: minmax(150px, 1.15fr) repeat(3, minmax(125px, .8fr)); }
+@media (max-width: 640px) {
+  .setup-plan-list { max-height: 32vh; }
+  .setup-goal-row { grid-template-columns: 1fr 1fr; }
+  .setup-goal-title { grid-column: 1 / -1; }
+}
+@keyframes setup-step-enter { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes study-view-enter { from { opacity: .6; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+.setup-step-panel { animation: setup-step-enter .28s cubic-bezier(.2,.75,.25,1) both; }
+.study-main > section { animation: study-view-enter .3s cubic-bezier(.2,.75,.25,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .setup-step-panel, .study-main > section { animation: none; }
 }

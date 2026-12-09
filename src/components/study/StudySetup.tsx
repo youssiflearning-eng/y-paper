@@ -61,7 +61,16 @@ export function StudySetup({
       return;
     }
     setError("");
-    setStep((current) => Math.min(3, current + 1));
+    setStep(2);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    if (step === 1) {
+      event.preventDefault();
+      advance();
+      return;
+    }
+    submit(event);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -99,15 +108,15 @@ export function StudySetup({
           {onCancel ? <button type="button" className="setup-cancel" onClick={onCancel}>{copy.cancel}</button> : <span className="setup-private">{copy.privateLabel}</span>}
         </header>
         <div className="setup-progress-row">
-          <div className="setup-progress" role="progressbar" aria-label={copy.setupProgress} aria-valuemin={1} aria-valuemax={3} aria-valuenow={step}>
-            {[1, 2, 3].map((number) => <span key={number} className={step >= number ? "setup-progress__active" : ""} />)}
+          <div className="setup-progress" role="progressbar" aria-label={copy.setupProgress} aria-valuemin={1} aria-valuemax={2} aria-valuenow={step}>
+            {[1, 2].map((number) => <span key={number} className={step >= number ? "setup-progress__active" : ""} />)}
           </div>
-          <span className="setup-step-count">{copy.stepLabel} {step} <i>/ 3</i></span>
+          <span className="setup-step-count">{copy.stepLabel} {step} <i>/ 2</i></span>
           <SetupGlassDetail />
         </div>
-        <form onSubmit={submit}>
+        <form onSubmit={handleSubmit}>
           {saveError ? <p role="alert" className="mb-5 rounded-xl border border-blush-border bg-blush p-3 text-sm leading-6">{saveError}</p> : null}
-          {step === 1 ? <>
+          {step === 1 ? <div key={step} className="setup-step-panel">
             <p className="eyebrow">{copy.eyebrow} · {copy.stepLabel} 1</p>
             <h1 id="setup-title" className="setup-title">{copy.firstTitle}</h1>
             <p className="setup-lede">{copy.firstIntro}</p>
@@ -136,43 +145,29 @@ export function StudySetup({
             </fieldset>
             {error ? <p role="alert" className="mt-3 text-sm font-medium">{error}</p> : null}
             <button type="button" className="btn btn-primary mt-7 w-full" onClick={advance}>{copy.nextToTiers}<span aria-hidden="true">→</span></button>
-          </> : null}
+          </div> : null}
 
-          {step === 2 ? <>
+          {step === 2 ? <div key={step} className="setup-step-panel">
             <p className="eyebrow">{copy.secondEyebrow} · {copy.stepLabel} 2</p>
             <h1 id="setup-title" className="setup-title">{copy.secondTitle}</h1>
             <p className="setup-lede">{copy.secondIntro}</p>
-            <div className="setup-subject-goals mt-6">
-              {selectedSubjects.map((subject) => <article key={subject.id} className="setup-tier-row">
-                <div><strong>{subject.name}</strong><small>{subject.code}</small></div>
-                <label className="setup-field-label">Tier<select className="field mt-1" disabled={!subject.tiers.length} value={subject.tiers.length ? tiers[subject.id] : "Not applicable"} onChange={(event) => setTiers((current) => ({ ...current, [subject.id]: event.target.value as typeof tierValues[number] }))}>
-                  {(subject.tiers.length ? subject.tiers : ["Not applicable"]).map((tier) => <option key={tier}>{tier}</option>)}
-                </select></label>
-              </article>)}
-            </div>
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row"><button type="button" className="btn btn-secondary sm:flex-1" onClick={() => setStep(1)}>{copy.back}</button><button type="button" className="btn btn-primary sm:flex-[1.5]" onClick={advance}>{copy.nextToPlan}<span aria-hidden="true">→</span></button></div>
-          </> : null}
-
-          {step === 3 ? <>
-            <p className="eyebrow">{copy.thirdEyebrow} · {copy.stepLabel} 3</p>
-            <h1 id="setup-title" className="setup-title">{copy.thirdTitle}</h1>
-            <p className="setup-lede">{copy.thirdIntro}</p>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <label className="setup-field-label">{copy.sessionLabel}<select className="field mt-1" value={examSession} onChange={(event) => setExamSession(event.target.value as StudentPreferences["examSession"])}>{copy.sessions.map((session) => <option key={session.id} value={session.id}>{session.label}</option>)}</select></label>
               <label className="setup-field-label">{copy.yearLabel}<select className="field mt-1" value={examYear} onChange={(event) => setExamYear(Number(event.target.value))}>{copy.years.map((year) => <option key={year}>{year}</option>)}</select></label>
             </div>
-            <div className="setup-subject-goals mt-5">
+            <div className="setup-plan-list mt-4">
               {selectedSubjects.map((subject) => <article key={subject.id} className="setup-goal-row">
-                <div className="setup-goal-title"><span className="setup-subject__mark">{subject.code.slice(-2)}</span><span><strong>{subject.name}</strong><small>{subject.code} · {tiers[subject.id]}</small></span></div>
+                <div className="setup-goal-title"><span className="setup-subject__mark">{subject.code.slice(-2)}</span><span><strong>{subject.name}</strong><small>{subject.code}</small></span></div>
+                <label className="setup-field-label">Tier<select className="field mt-1" disabled={!subject.tiers.length} value={subject.tiers.length ? tiers[subject.id] : "Not applicable"} onChange={(event) => setTiers((current) => ({ ...current, [subject.id]: event.target.value as typeof tierValues[number] }))}>{(subject.tiers.length ? subject.tiers : ["Not applicable"]).map((tier) => <option key={tier}>{tier}</option>)}</select></label>
                 <label className="setup-field-label">{copy.examDate}<input className="field mt-1" type="date" value={examDates[subject.id] ?? ""} onChange={(event) => setExamDates((current) => ({ ...current, [subject.id]: event.target.value }))} /></label>
                 <label className="setup-field-label">{copy.targetGrade}<select className="field mt-1" value={targetGrades[subject.id] ?? ""} onChange={(event) => setTargetGrades((current) => ({ ...current, [subject.id]: event.target.value }))}>{copy.grades.map((grade) => <option key={grade || "skip"} value={grade}>{grade ? `Grade ${grade}` : copy.gradeNone}</option>)}</select></label>
               </article>)}
             </div>
-            <label className="setup-reminder mt-5"><input type="checkbox" checked={remindersEnabled} onChange={(event) => setRemindersEnabled(event.target.checked)} /><span><strong>{copy.reminders}</strong><small>{copy.reminderNote}</small></span></label>
+            <label className="setup-reminder mt-4"><input type="checkbox" checked={remindersEnabled} onChange={(event) => setRemindersEnabled(event.target.checked)} /><span><strong>{copy.reminders}</strong><small>{copy.reminderNote}</small></span></label>
             <p className="setup-note">{copy.currentDataNote}</p>
             {error ? <p role="alert" className="mt-3 text-sm font-medium">{error}</p> : null}
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row"><button type="button" className="btn btn-secondary sm:flex-1" onClick={() => setStep(2)}>{copy.back}</button><button type="submit" className="btn btn-primary sm:flex-[1.5]" disabled={saving}>{saving ? copy.saving : copy.submit}<span aria-hidden="true">→</span></button></div>
-          </> : null}
+            <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row"><button type="button" className="btn btn-secondary sm:flex-1" onClick={() => setStep(1)}>{copy.back}</button><button type="submit" className="btn btn-primary sm:flex-[1.5]" disabled={saving}>{saving ? copy.saving : copy.submit}<span aria-hidden="true">→</span></button></div>
+          </div> : null}
         </form>
       </section>
     </main>

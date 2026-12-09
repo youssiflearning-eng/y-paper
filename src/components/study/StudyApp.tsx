@@ -14,7 +14,6 @@ import {
   addStudyNote,
   deleteStudyNote,
   ensureUserDoc,
-  getStudentPreferences,
   saveStudentPreferences,
   recordAttempt,
   setTopicCompleted,
@@ -144,8 +143,7 @@ export function StudyApp() {
     setActionError(false);
 
     void ensureUserDoc(user.uid, { displayName: user.displayName, email: user.email, photoURL: user.photoURL })
-      .then(async () => {
-        const savedPreferences = await getStudentPreferences(user.uid);
+      .then((savedPreferences) => {
         if (!active) return;
         setPreferences(savedPreferences);
         if (savedPreferences?.subjects.length) {
@@ -326,8 +324,8 @@ export function StudyApp() {
   }
 
   return (
-    <div className="min-h-dvh bg-blush lg:flex">
-      <aside className="sticky top-0 z-30 hidden h-dvh w-[264px] shrink-0 flex-col border-r border-blush-border bg-white px-5 py-6 lg:flex">
+    <div className="study-shell min-h-dvh bg-blush lg:flex">
+      <aside className="study-sidebar sticky top-0 z-30 hidden h-dvh w-[264px] shrink-0 flex-col border-r border-blush-border bg-white px-5 py-6 lg:flex">
         <Link href="/" aria-label="Y-Paper home" className="flex w-fit items-center rounded-md"><Logo className="w-[6.5rem]" /></Link>
         <p className="mt-10 px-3 text-xs font-semibold text-burgundy/50">{copy.sideLabel}</p>
         <nav aria-label={copy.navLabel} className="mt-3 space-y-1">
@@ -342,7 +340,7 @@ export function StudyApp() {
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 border-b border-blush-border bg-white/95 backdrop-blur-sm">
+        <header className="study-topbar sticky top-0 z-20 border-b border-blush-border bg-white/95 backdrop-blur-sm">
           <div className="flex min-h-16 items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
             <Link href="/" aria-label="Y-Paper home" className="flex items-center rounded-md lg:hidden"><Logo className="w-[5.5rem]" /></Link>
             <div className="hidden min-w-0 lg:block"><p className="truncate text-sm font-semibold">{pageTitle(view)}</p><p className="mt-0.5 text-xs text-burgundy/60">{user.email}</p></div>
@@ -353,13 +351,13 @@ export function StudyApp() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1180px] px-4 py-6 sm:px-7 sm:py-8 lg:px-10">
+        <main className="study-main mx-auto max-w-[1180px] px-4 py-6 sm:px-7 sm:py-8 lg:px-10">
           {cloudState === "error" ? <section className="mb-6 flex items-start gap-3 rounded-2xl border border-blush-border bg-white p-4" role="alert"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-highlight font-semibold">!</span><div><h2 className="font-semibold">{copy.syncNeedsAttention}</h2><p className="mt-1 max-w-3xl text-sm leading-6 text-burgundy/70">{cloudMessage}</p></div></section> : null}
           {actionError ? <p role="alert" className="mb-4 text-sm font-medium">{copy.genericError}</p> : null}
           {saveNotice ? <p role="status" className="mb-4 text-sm font-semibold">{saveNotice}</p> : null}
 
           {view === "dashboard" ? <section>
-            <div className="relative overflow-hidden rounded-[28px] bg-burgundy p-6 text-white sm:p-9">
+            <div className="dashboard-hero relative overflow-hidden rounded-[28px] bg-burgundy p-6 text-white sm:p-9">
               <div className="relative z-10 max-w-2xl">
                 <p className="font-hand text-2xl text-blush">{copy.greeting}, {firstName}</p>
                 <p className="mt-2 text-xs text-blush/80">{copy.boardLabel} · {onboarding.sessions.find((session) => session.id === preferences.examSession)?.label} {preferences.examYear}</p>
@@ -451,7 +449,7 @@ export function StudyApp() {
         </main>
       </div>
 
-      <nav aria-label={copy.navLabel} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-blush-border bg-white px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">{navItems.map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)} className={`mobile-nav-item${view === item.id ? " mobile-nav-item--active" : ""}`}><NavIcon view={item.id} /><span>{item.label}</span></button>)}</nav>
+      <nav aria-label={copy.navLabel} className="study-mobile-nav fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-blush-border bg-white px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 lg:hidden">{navItems.map((item) => <button key={item.id} type="button" aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)} className={`mobile-nav-item${view === item.id ? " mobile-nav-item--active" : ""}`}><NavIcon view={item.id} /><span>{item.label}</span></button>)}</nav>
     </div>
   );
 }

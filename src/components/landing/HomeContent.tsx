@@ -29,7 +29,7 @@ export function HomeContent() {
         </Reveal>
       </section>
 
-      <section className="landing-method" aria-label={home.methodHeading}>
+      <section id="features" className="landing-method" aria-label={home.methodHeading}>
         <div className="landing-method__intro"><p className="landing-eyebrow">{home.methodEyebrow}</p><h2>{home.methodHeading}</h2></div>
         <div className="landing-method__steps">
           {home.methodSteps.map((step, index) => <article className="method-step" key={step.title}>
@@ -77,7 +77,7 @@ function ElectricityWorkedExample() {
           <div className="solution-line"><span className="solution-step">1</span><span className="solution-hand">R = V ÷ I</span></div>
           <div className="solution-line"><span className="solution-step">2</span><span className="solution-hand">R = 1.4 ÷ 0.26 ≈ <span className="answer-sweep"><span className="answer-write"><strong className="answer-write__text">5.4 Ω</strong><PencilIcon /></span></span></span></div>
         </div>
-        <div className="worked-paper__foot"><span>{home.exampleDisclaimer} <a href={home.exampleSourceUrl} target="_blank" rel="noopener noreferrer">{home.sourceQuestionLink}</a> · <a href={home.examplePaperUrl} target="_blank" rel="noopener noreferrer">{home.sourcePaperLink}</a></span><span className="worked-paper__hand">{home.handNote}</span></div>
+        <div className="worked-paper__foot"><span>{home.exampleDisclaimer} <a href={home.exampleSourceUrl} target="_blank" rel="noopener noreferrer">{home.sourceQuestionLink} ↗</a></span><span className="worked-paper__hand">{home.handNote}</span></div>
       </div>
       <div className="worked-card__edge" aria-hidden="true" />
     </div>
