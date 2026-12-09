@@ -57,6 +57,30 @@ describe('the five-page limit', () => {
     assert.deepEqual(second, { action: 'reuse', state: 'reserved' });
   });
 
+  it('an expired claim may be taken again', async () => {
+    const { decideClaim } = await import('@/lib/quota');
+    // a claim whose marking never came back: it rolled out of the window
+    assert.deepEqual(
+      decideClaim({ existingState: 'reserved', live: 0, limit: 5, existingExpired: true }),
+      { action: 'claim' },
+    );
+    // and it is still refused when the limit is reached
+    assert.deepEqual(
+      decideClaim({ existingState: 'reserved', live: 5, limit: 5, existingExpired: true }),
+      { action: 'refuse' },
+    );
+    // a claim that is still in flight is never taken twice
+    assert.deepEqual(
+      decideClaim({ existingState: 'reserved', live: 1, limit: 5, existingExpired: false }),
+      { action: 'reuse', state: 'reserved' },
+    );
+    // and a finished marking is always the same marking
+    assert.deepEqual(
+      decideClaim({ existingState: 'committed', live: 1, limit: 5, existingExpired: true }),
+      { action: 'reuse', state: 'committed' },
+    );
+  });
+
   it('a failed marking costs nothing', async () => {
     const { decideClaim, liveClaimsInWindow } = await import('@/lib/quota');
     const ledger = [

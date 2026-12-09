@@ -184,6 +184,41 @@ describe('the quota ledger, against a real Firestore', { skip: !HOST }, () => {
     assert.equal(quota.remaining, 0);
   });
 
+  it('takes back a claim whose marking never came back', async () => {
+    const { claimPage, getQuota, releasePageMark } = await import('@/lib/quota');
+    const { db } = await import('@/lib/db');
+
+    // a page is given back, so there is room for the expired claim
+    await releasePageMark(user, taken, 'the marking never came back');
+
+    // a claim from yesterday: the marking never came back for it
+    const old = Date.now() - 25 * 60 * 60 * 1000;
+    await db()
+      .doc(`users/${user}/quotaClaims/claim-old`)
+      .set({
+        key: 'claim-old',
+        paperId: 'paper-1',
+        page: 9,
+        inkVersion: 1,
+        state: 'reserved',
+        createdAt: new Date(old),
+      });
+
+    const again = await claimPage({
+      userId: user,
+      idemKey: 'claim-old',
+      paperId: 'paper-1',
+      pageNo: 9,
+      inkVersion: 1,
+    });
+    assert.equal(again.status, 'reserved');
+    assert.equal(again.alreadyClaimed, false);
+
+    // it counts now, because it is live again
+    const quota = await getQuota(user);
+    assert.equal(quota.used, 5);
+  });
+
   it('one student cannot spend another student’s pages', async () => {
     const { claimPage, getQuota } = await import('@/lib/quota');
 

@@ -101,12 +101,19 @@ export function decideClaim(input: {
   existingState: string | null;
   live: number;
   limit: number;
+  /** True when the claim that already exists has rolled out of the window. */
+  existingExpired?: boolean;
 }): QuotaDecision {
-  if (input.existingState === 'reserved' || input.existingState === 'committed') {
-    // the same ink is already claimed: it is that claim, whatever it became
-    return { action: 'reuse', state: input.existingState };
+  if (input.existingState === 'committed') {
+    // the marking is done: the same ink always gives the same answer back
+    return { action: 'reuse', state: 'committed' };
   }
-  // a released claim is a page that was given back, so it may be taken again
+  if (input.existingState === 'reserved' && !input.existingExpired) {
+    // the same ink is already claimed and still in flight
+    return { action: 'reuse', state: 'reserved' };
+  }
+  // a released claim is a page that was given back, and an expired one is a
+  // claim whose marking never came back: both may be taken again
   if (input.live >= input.limit) return { action: 'refuse' };
   return { action: 'claim' };
 }
@@ -170,6 +177,11 @@ export async function claimPage(input: {
     const existingState = existing.exists
       ? String(existing.get('state') ?? 'reserved')
       : null;
+    const existingAt = existing.exists ? existing.get('createdAt') : null;
+    const existingMillis =
+      existingAt && typeof existingAt.toMillis === 'function' ? existingAt.toMillis() : null;
+    const existingExpired =
+      existingMillis !== null && existingMillis < Date.now() - WINDOW_MS;
 
     const window = await tx.get(claims.where('createdAt', '>=', cutoffTimestamp()));
     let live = 0;
@@ -178,7 +190,7 @@ export async function claimPage(input: {
       live += 1;
     }
 
-    const decision = decideClaim({ existingState, live, limit });
+    const decision = decideClaim({ existingState, live, limit, existingExpired });
     if (decision.action === 'reuse') {
       result = {
         status: decision.state,
