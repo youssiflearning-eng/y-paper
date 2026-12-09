@@ -29,50 +29,190 @@ const STATE_VALUES: MarkState[] = ["full", "lost", "zero", "differs", "unmarked"
 let rotation = 0;
 
 /**
- * The keys y-Paper's AI is allowed to run on.
+ * Where y-Paper's AI can run.
  *
- * More than one can be given, and the same variable can hold a list separated by
- * commas, spaces or newlines — GEMINI_API_KEY=a,b,c or GEMINI_API_KEYS with one
- * per line. A page is sent to the first key that will take it: if one is out of
- * quota, revoked, or answers with an error, the next is tried before the student
- * is told anything failed. Nothing about the key or the model is ever sent to the
- * browser.
+ * Every key that has been given becomes a target, and each key can be paired
+ * with one or two models (the second is tried if the first name is not
+ * available to that account). Keys may be given under any of the names below,
+ * and one name may hold a whole list separated by commas, spaces or newlines.
+ *
+ * None of this reaches the browser: which service answers, which key, and which
+ * model all stay on the server. The student only ever reads "y-Paper's AI".
  */
-function apiKeys(): string[] {
-  const raw = [
-    process.env.GEMINI_API_KEYS,
-    process.env.GEMINI_API_KEY,
-    process.env.GOOGLE_API_KEYS,
-    process.env.GOOGLE_API_KEY,
-    process.env.GOOGLE_GENERATIVE_AI_API_KEYS,
-    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
-    process.env.MARKING_API_KEYS,
-    process.env.MARKING_API_KEY,
-  ]
-    .filter(Boolean)
-    .join(",");
+type Target = {
+  kind: "google" | "compatible";
+  key: string;
+  base: string;
+  model: string;
+};
 
-  const seen = new Set<string>();
-  for (const part of raw.split(/[\s,;]+/)) {
-    const key = part.trim();
-    if (key.length > 8) seen.add(key);
+function splitList(value: string | undefined): string[] {
+  if (!value) return [];
+  const out: string[] = [];
+  for (const part of value.split(/[\s,;]+/)) {
+    const v = part.trim();
+    if (v.length > 8) out.push(v);
   }
-  return [...seen];
+  return out;
 }
 
-/** Errors worth trying another key for: quota, revoked key, key not enabled, model overload. */
+function keysOf(names: string[]): string[] {
+  const out = new Set<string>();
+  for (const name of names) {
+    for (const key of splitList(process.env[name])) out.add(key);
+  }
+  return [...out];
+}
+
+const GOOGLE_KEYS = [
+  "GEMINI_API_KEYS",
+  "GEMINI_API_KEY",
+  "Gemini",
+  "GEMINI",
+  "GOOGLE_API_KEYS",
+  "GOOGLE_API_KEY",
+  "GOOGLE_GENERATIVE_AI_API_KEYS",
+  "GOOGLE_GENERATIVE_AI_API_KEY",
+  "MARKING_API_KEYS",
+  "MARKING_API_KEY",
+];
+
+const GROQ_KEYS = ["GROQ_API_KEYS", "GROQ_API_KEY", "groq", "GROQ"];
+const NIM_KEYS = ["NIM_API_KEYS", "NIM_API_KEY", "NIM", "nim", "NVIDIA_API_KEYS", "NVIDIA_API_KEY"];
+
+function modelsFrom(value: string | undefined, fallback: string[]): string[] {
+  const given = (value ?? "")
+    .split(/[\s,;]+/)
+    .map((v) => v.trim())
+    .filter(Boolean);
+  return given.length ? given : fallback;
+}
+
+function aiTargets(): Target[] {
+  const out: Target[] = [];
+
+  // Gemini reads handwriting best, so its keys are tried first
+  for (const model of modelsFrom(process.env.MARKING_MODEL, ["gemini-2.5-flash"]).slice(0, 2)) {
+    for (const key of keysOf(GOOGLE_KEYS)) out.push({ kind: "google", key, base: "", model });
+  }
+
+  const groqModels = modelsFrom(process.env.GROQ_MODEL, [
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "meta-llama/llama-4-maverick-17b-128e-instruct",
+  ]);
+  for (const model of groqModels.slice(0, 2)) {
+    for (const key of keysOf(GROQ_KEYS)) {
+      out.push({ kind: "compatible", key, base: "https://api.groq.com/openai/v1", model });
+    }
+  }
+
+  const nimModels = modelsFrom(process.env.NIM_MODEL, [
+    "meta/llama-3.2-90b-vision-instruct",
+    "microsoft/phi-3.5-vision-instruct",
+  ]);
+  for (const model of nimModels.slice(0, 2)) {
+    for (const key of keysOf(NIM_KEYS)) {
+      out.push({ kind: "compatible", key, base: "https://integrate.api.nvidia.com/v1", model });
+    }
+  }
+
+  return out;
+}
+
+/** Errors worth moving on from: quota, bad key, missing model, overload. */
 const RETRY_ON = new Set([400, 401, 403, 404, 408, 409, 429, 500, 502, 503, 504]);
 const RATE_LIMIT = new Set([429, 503]);
 
-/** a key that has just run out of quota is left alone for a minute */
+/** a target that has just run out of quota is left alone for a minute */
 const COOLED = new Map<string, number>();
 const COOLDOWN_MS = 60_000;
 
-/** one page never waits on more than this many keys, or for longer than this
- *  (a key that is out of quota answers in a few hundred milliseconds, so a long
- *  list is cheap to walk; the budget is what stops a page hanging) */
+/** one page never waits on more than this many targets, or for longer than this
+ *  (a target that is out of quota answers in a few hundred milliseconds, so a
+ *  long list is cheap to walk; the budget is what stops a page hanging) */
 const MAX_TRIES = 12;
 const BUDGET_MS = 42_000;
+const TRY_MS = 20_000;
+
+function targetId(t: Target): string {
+  return `${t.kind}:${t.key}:${t.model}`;
+}
+
+/** One question to one target. Never throws. */
+async function ask(
+  t: Target,
+  prompt: string,
+  mime: string,
+  data: string,
+): Promise<{ status: number; body: string }> {
+  if (t.kind === "google") {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${t.model}:generateContent?key=${encodeURIComponent(t.key)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }],
+          },
+        ],
+        generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
+      }),
+      signal: AbortSignal.timeout(TRY_MS),
+    });
+    return { status: res.status, body: await res.text() };
+  }
+
+  const messages = [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: prompt },
+        { type: "image_url", image_url: { url: `data:${mime};base64,${data}` } },
+      ],
+    },
+  ];
+
+  const send = async (strict: boolean) => {
+    const res = await fetch(`${t.base}/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${t.key}` },
+      body: JSON.stringify({
+        model: t.model,
+        temperature: 0.2,
+        ...(strict ? { response_format: { type: "json_object" } } : {}),
+        messages,
+      }),
+      signal: AbortSignal.timeout(TRY_MS),
+    });
+    return { status: res.status, body: await res.text() };
+  };
+
+  const first = await send(true);
+  // some models do not take a JSON mode flag; ask again plainly before moving on
+  if (first.status === 400) return send(false);
+  return first;
+}
+
+/** The JSON answer, whichever shape the service replied in. */
+function answerText(t: Target, body: string): string {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(body);
+  } catch {
+    return "";
+  }
+  if (t.kind === "google") {
+    const p = payload as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+    return p.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
+  }
+  const p = payload as { choices?: { message?: { content?: string | { text?: string }[] } }[] };
+  const content = p.choices?.[0]?.message?.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) return content.map((part) => part?.text ?? "").join("");
+  return "";
+}
 
 function instruction(input: Incoming): string {
   const paper = input.paper ?? {};
@@ -206,13 +346,13 @@ function coerce(input: Incoming, raw: unknown): MarkResult {
 }
 
 export async function GET() {
-  return NextResponse.json({ configured: apiKeys().length > 0, ai: "y-Paper's AI" });
+  return NextResponse.json({ configured: aiTargets().length > 0, ai: "y-Paper's AI" });
 }
 
 export async function POST(request: Request) {
-  const keys = apiKeys();
+  const targets = aiTargets();
 
-  if (!keys.length) {
+  if (!targets.length) {
     return NextResponse.json(
       {
         error: "marking_not_configured",
@@ -244,25 +384,11 @@ export async function POST(request: Request) {
   const mime = `image/${match[1]}`;
   const data = match[2];
 
-  const model = process.env.MARKING_MODEL ?? "gemini-2.5-flash";
-  const body = JSON.stringify({
-    contents: [
-      {
-        role: "user",
-        parts: [{ text: instruction(input) }, { inline_data: { mime_type: mime, data } }],
-      },
-    ],
-    generationConfig: {
-      temperature: 0.2,
-      responseMimeType: "application/json",
-    },
-  });
-
-  // start at a different key each time, so several keys share the load evenly,
-  // then walk the list until one of them marks the page
+  // start somewhere different each time, so every key shares the load, then walk
+  // the list until one of them marks the page
   const now = Date.now();
-  const cool = keys.filter((k) => (COOLED.get(k) ?? 0) <= now);
-  const pool = cool.length ? cool : keys;
+  const ready = targets.filter((t) => (COOLED.get(targetId(t)) ?? 0) <= now);
+  const pool = ready.length ? ready : targets;
   const start = rotation++ % pool.length;
   const order = pool.map((_, i) => pool[(start + i) % pool.length]);
 
@@ -271,33 +397,33 @@ export async function POST(request: Request) {
   let answered = "";
   let tried = 0;
 
-  for (const key of order) {
+  for (const target of order) {
     if (tried >= MAX_TRIES || Date.now() > deadline) break;
     tried += 1;
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
-    let response: Response;
+
+    let reply: { status: number; body: string };
     try {
-      response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body,
-        signal: AbortSignal.timeout(20_000),
-      });
+      reply = await ask(target, instruction(input), mime, data);
     } catch {
-      // this key did not answer at all: try the next one
       lastStatus = 0;
       continue;
     }
 
-    if (!response.ok) {
-      lastStatus = response.status;
-      if (RATE_LIMIT.has(response.status)) COOLED.set(key, Date.now() + COOLDOWN_MS);
-      console.error(`marking: key ${tried} answered ${response.status}`);
-      if (RETRY_ON.has(response.status)) continue;
+    if (reply.status < 200 || reply.status >= 300) {
+      lastStatus = reply.status;
+      if (RATE_LIMIT.has(reply.status)) COOLED.set(targetId(target), Date.now() + COOLDOWN_MS);
+      console.error(`marking: attempt ${tried} answered ${reply.status}`);
+      if (RETRY_ON.has(reply.status)) continue;
       break;
     }
 
-    answered = await response.text();
+    const text = answerText(target, reply.body);
+    if (!text.trim()) {
+      // answered, but with nothing usable: the next key may do better
+      lastStatus = 0;
+      continue;
+    }
+    answered = text;
     lastStatus = 200;
     break;
   }
@@ -316,10 +442,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const payload = JSON.parse(answered) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-    };
-    const text = payload.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+    const text = answered;
 
     let parsed: unknown;
     try {
