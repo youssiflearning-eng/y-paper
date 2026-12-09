@@ -166,6 +166,25 @@ export async function discover(service: Service): Promise<string[]> {
   }
 }
 
+/**
+ * Names to try when a service's model list comes back empty or unusable: these
+ * are the ones that answer for chat today. A name that has since been retired
+ * costs one fast 404, which is cheap; having nothing to try is not.
+ */
+const LAST_RESORT: Record<string, string[]> = {
+  google: ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"],
+  [GROQ_BASE]: [
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "meta-llama/llama-4-maverick-17b-128e-instruct",
+    "qwen/qwen3-vl-32b-instruct",
+  ],
+  [NIM_BASE]: [
+    "meta/llama-4-maverick-17b-128e-instruct",
+    "microsoft/phi-4-multimodal-instruct",
+    "meta/llama-3.2-11b-vision-instruct",
+  ],
+};
+
 /** What the owner set by hand, if anything, for this service. */
 function chosenByHand(service: Service): string[] {
   const value =
@@ -193,16 +212,18 @@ export async function aiTargets(): Promise<Target[]> {
     for (const model of models) {
       if (!wanted.includes(model)) wanted.push(model);
     }
-    if (!wanted.length && service.kind === "google") {
-      // the alias a service keeps pointing at its current flash model
-      wanted.push("gemini-flash-latest");
+    if (wanted.length < 2) {
+      // the service told us nothing usable, so name what is likely to answer
+      for (const name of LAST_RESORT[service.kind === "google" ? "google" : service.base] ?? []) {
+        if (!wanted.includes(name)) wanted.push(name);
+      }
     }
     const fastest = FASTEST.get(`${service.kind}:${service.base}`);
     if (fastest && wanted.includes(fastest)) {
       wanted.splice(wanted.indexOf(fastest), 1);
       wanted.unshift(fastest);
     }
-    for (const model of wanted.slice(0, 3)) {
+    for (const model of wanted.slice(0, 4)) {
       for (const key of service.keys) {
         out.push({ kind: service.kind, key, base: service.base, model });
       }
@@ -215,6 +236,9 @@ export async function aiTargets(): Promise<Target[]> {
 export const RETRY_ON = new Set([400, 401, 403, 404, 405, 408, 409, 410, 413, 415, 422, 429, 500, 502, 503, 504]);
 export const RATE_LIMIT = new Set([429, 503]);
 
+/** names a service has just refused as missing, so the next page skips them */
+export const DEAD = new Set<string>();
+
 /** the model that answered fastest last time, per service: asked first next time */
 export const FASTEST = new Map<string, string>();
 
@@ -225,7 +249,7 @@ export const COOLDOWN_MS = 60_000;
 /** one page never waits on more than this many targets, or for longer than this
  *  (a target that is out of quota answers in a few hundred milliseconds, so a
  *  long list is cheap to walk; the budget is what stops a page hanging) */
-export const MAX_TRIES = 12;
+export const MAX_TRIES = 20;
 export const BUDGET_MS = 55_000;
 export const TRY_MS = 12_000;
 
@@ -280,6 +304,27 @@ export async function ask(
       }),
       signal: AbortSignal.timeout(TRY_MS),
     });
+    if (res.status === 404 || res.status === 410) {
+      // the same model is sometimes served on v1 and not on v1beta; a 404 there
+      // costs a fifth of a second, and can be the whole difference
+      try {
+        const alt = await fetch(
+          `https://generativelanguage.googleapis.com/v1/models/${t.model}:generateContent?key=${encodeURIComponent(t.key)}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: mime, data } }] }],
+              generationConfig: { temperature: 0, maxOutputTokens: 4096 },
+            }),
+            signal: AbortSignal.timeout(TRY_MS),
+          },
+        );
+        if (alt.ok) return { status: alt.status, body: await alt.text() };
+      } catch {
+        /* fall through to the 404 we already have */
+      }
+    }
     if (res.status === 400) {
       const retry = await fetch(url, {
         method: "POST",
@@ -332,26 +377,41 @@ export async function ask(
 /** A short, safe code from an error body: no key, no service name, no URL. */
 export function reasonOf(status: number, body: string): string {
   if (status === 0) return "no_answer";
+  let payload: Record<string, unknown>;
   try {
-    const payload = JSON.parse(body) as {
-      error?: { code?: string | number; status?: string; type?: string; message?: string };
-    };
-    const err = payload.error ?? {};
-    const code =
-      (typeof err.code === "string" && err.code) ||
-      (typeof err.status === "string" && err.status) ||
-      (typeof err.type === "string" && err.type) ||
-      "";
-    const text = String(code || "").slice(0, 32);
-    if (text) return text;
-    const message = String(err.message ?? "").toLowerCase();
-    if (message.includes("api key")) return "key_rejected";
-    if (message.includes("model")) return "model_rejected";
-    if (message.includes("quota")) return "quota";
-    return "no_detail";
+    payload = JSON.parse(body) as Record<string, unknown>;
   } catch {
     return "unreadable_body";
   }
+  const err = (payload.error ?? {}) as { code?: unknown; status?: unknown; type?: unknown; message?: unknown };
+  const candidates = [
+    err.code,
+    err.status,
+    err.type,
+    payload.detail,
+    payload.title,
+    payload.message,
+    err.message,
+    payload.error,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    // a sentence still tells us what happened; a key never would
+    const text = raw.replace(/\s+/g, " ").trim();
+    const lower = text.toLowerCase();
+    if (lower.includes("api key") || lower.includes("api_key") || lower.includes("credential")) {
+      return "key_rejected";
+    }
+    if (lower.includes("quota") || lower.includes("rate limit") || lower.includes("too many")) return "quota";
+    return text.slice(0, 60);
+  }
+  return "no_detail";
+}
+
+/** One letter per service, so a failure line says which one refused. */
+export function tagOf(t: Target): string {
+  if (t.kind === "google") return "G";
+  return t.base.includes("groq") ? "Q" : "N";
 }
 
 /** The JSON answer, whichever shape the service replied in. */

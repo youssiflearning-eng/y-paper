@@ -5,6 +5,7 @@ import {
   BUDGET_MS,
   COOLED,
   COOLDOWN_MS,
+  DEAD,
   MAX_TRIES,
   RATE_LIMIT,
   FASTEST,
@@ -14,6 +15,7 @@ import {
   ask,
   interleave,
   reasonOf,
+  tagOf,
   targetId,
   type Target,
 } from "@/lib/ai";
@@ -272,7 +274,13 @@ export async function POST(request: Request) {
   // first, so one slow service cannot use up the whole budget before the next
   // is even tried.
   const now = Date.now();
-  const ready = targets.filter((t) => (COOLED.get(targetId(t)) ?? 0) <= now);
+  // a name that answered "not found" is not offered again, and one that just ran
+  // out of quota rests; but a page is never left with a two-name walk, so if the
+  // good names are few everything comes back into play
+  const resting = targets.filter((t) => (COOLED.get(targetId(t)) ?? 0) <= now);
+  const alive = targets.filter((t) => !DEAD.has(targetId(t)));
+  const preferred = alive.filter((t) => resting.includes(t));
+  const ready = preferred.length >= 2 ? preferred : alive.length >= 2 ? alive : targets;
   const pool = interleave(ready.length ? ready : targets);
   const start = rotation++ % pool.length;
   const order = pool.map((_, i) => pool[(start + i) % pool.length]);
@@ -292,8 +300,9 @@ export async function POST(request: Request) {
     }
 
     if (reply.status < 200 || reply.status >= 300) {
-      attempts.push(`${reply.status} ${reasonOf(reply.status, reply.body)}`.trim());
+      attempts.push(`${tagOf(target)} ${reply.status} ${reasonOf(reply.status, reply.body)}`.trim());
       if (RATE_LIMIT.has(reply.status)) COOLED.set(targetId(target), Date.now() + COOLDOWN_MS);
+      if (reply.status === 404 || reply.status === 410) DEAD.add(targetId(target));
       console.error(`marking: an attempt answered ${reply.status}`);
       return null;
     }
