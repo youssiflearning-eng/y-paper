@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { GoogleMark } from '@/components/GoogleMark';
-import { prepareAuth, signInWithGoogle } from '@/lib/firebase/client';
+import { prepareAuth, signInWithGoogle, writeSessionCookie } from '@/lib/firebase/client';
 
 /**
  * Google, and only Google.
@@ -22,7 +22,9 @@ export function SignInButton() {
     setError(null);
     try {
       await prepareAuth();
-      await signInWithGoogle();
+      const user = await signInWithGoogle();
+      // the cookie is what the server reads, so it is written before the move
+      await writeSessionCookie(user);
       router.push('/papers');
       router.refresh();
     } catch {

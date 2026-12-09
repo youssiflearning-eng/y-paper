@@ -15,7 +15,7 @@ import {
   browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
-  onAuthStateChanged,
+  onIdTokenChanged,
   setPersistence,
   signInWithPopup,
   signOut,
@@ -92,6 +92,8 @@ export async function signInWithGoogle(): Promise<User> {
 
 export async function signOutOfFirebase(): Promise<void> {
   await signOut(auth());
+  // the cookie goes with it, so the server stops seeing a session at once
+  await writeSessionCookie(null);
 }
 
 /** The session cookie the server reads. It carries the Firebase ID token. */
@@ -131,10 +133,16 @@ export async function writeSessionCookie(user: User | null): Promise<void> {
   document.cookie = `${SESSION_COOKIE}=${token}; Path=/; Max-Age=3600; SameSite=Lax${secure ? '; Secure' : ''}`;
 }
 
-/** Keep the cookie's token fresh for as long as the tab is open. */
+/**
+ * Keep the cookie's token fresh for as long as the tab is open.
+ *
+ * `onIdTokenChanged` fires on sign-in, on sign-out and on every token
+ * refresh, which is what the cookie needs: a Firebase ID token lasts an hour,
+ * and a student who leaves the tab open must not fall out of the session.
+ */
 export function watchSession(onChange?: (user: User | null) => void): () => void {
   const instance = auth();
-  return onAuthStateChanged(instance, (user) => {
+  return onIdTokenChanged(instance, (user) => {
     void writeSessionCookie(user);
     onChange?.(user);
   });

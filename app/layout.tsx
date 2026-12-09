@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
 import { PRODUCT_NAME } from '@/lib/brand';
+import { SessionBridge } from '@/components/SessionBridge';
 
 const gochi = localFont({
   src: './fonts/gochi-hand-latin-400-normal.woff2',
@@ -50,7 +51,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={gochi.variable}>
-      <body>{children}</body>
+      <body>
+        <SessionBridge />
+        {children}
+      </body>
     </html>
   );
 }
