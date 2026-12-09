@@ -56,9 +56,8 @@ export function WatchMarked() {
 
   return (
     <section id="marked" className={`watch ${pinned ? "is-pinned" : ""}`} ref={ref}>
-      <div className="watch__pin">
-        <div className="shell watch__inner">
-          <div className="watch__head">
+      <div className="shell watch__headwrap">
+        <div className="watch__head">
             <p className="ink-label">watch a page get marked</p>
             <h2 className="section-title">Your writing stays yours. The marks sit beside it.</h2>
             <p className="watch__lede">
@@ -89,8 +88,11 @@ export function WatchMarked() {
                 )}
               </p>
             </div>
-          </div>
+        </div>
+      </div>
 
+      <div className="watch__pin">
+        <div className="shell">
           <div className="watch__stage">
             <div className="watch__paper">
               <MarkedPage p={p} still={!pinned} />

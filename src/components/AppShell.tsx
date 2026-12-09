@@ -57,7 +57,7 @@ export function CreditPill({ credits }: { credits: number }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, signOut } = useStore();
+  const { user, signOut, cloudError } = useStore();
   const active = NAV.find((n) => pathname === n.href || pathname.startsWith(`${n.href}/`))?.href ?? "/dashboard";
 
   return (
@@ -84,6 +84,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <main className="app-main" id="main">
+        {cloudError && (
+          <p className="cloud-note" role="status">
+            This browser is working, but nothing is reaching your account yet. {cloudError}
+          </p>
+        )}
         {children}
       </main>
 

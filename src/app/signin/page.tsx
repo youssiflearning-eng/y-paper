@@ -9,7 +9,7 @@ import { SamplePaper } from "@/components/sample";
 import { useStore } from "@/lib/store";
 
 function SignInInner() {
-  const { signIn, user, ready, authError, configured } = useStore();
+  const { signIn, user, ready, authError, configured, missing, authBusy } = useStore();
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") || "/dashboard";
@@ -26,6 +26,8 @@ function SignInInner() {
     if (ok) return; // the auth listener moves on to the next screen
     setState("error");
   };
+
+  const busy = state === "opening" || authBusy;
 
   return (
     <main className="signin" id="main">
@@ -46,10 +48,10 @@ function SignInInner() {
             type="button"
             className="btn btn-white signin__cta"
             onClick={press}
-            aria-busy={state === "opening"}
+            aria-busy={busy}
             disabled={!configured}
           >
-            {state === "opening" ? (
+            {busy ? (
               <>
                 <span className="signin__spinner" aria-hidden />
                 Opening Google
@@ -64,8 +66,8 @@ function SignInInner() {
 
           {!configured && (
             <p className="signin__error">
-              Google sign-in is not connected to this build yet: the Firebase web settings are missing, so the button
-              has nothing to talk to.
+              Google sign-in is not connected in this deployment. Missing: {missing.join(", ")}. Add them in Vercel and
+              redeploy: the page has to be built with them, because they are baked in at build time.
             </p>
           )}
 

@@ -394,8 +394,9 @@
 .how.is-pinned .how__pin {
   position: sticky;
   top: 0;
-  height: 100vh;
-  padding: 68px 0 0;
+  min-height: 100vh;
+  padding: 84px 0 40px;
+  display: block;
 }
 
 .how__grid {
@@ -756,16 +757,22 @@
 }
 
 .watch__pin {
-  padding: 96px 0;
+  padding: 0 0 56px;
+}
+
+/* The heading sits in the flow and scrolls away. Only the paper and the rail
+   stay pinned, and they keep their own height, so nothing can ever hang over
+   the section below: a box that is taller than its space grows, it does not
+   spill. */
+.watch__headwrap {
+  padding: 96px 0 40px;
 }
 
 .watch.is-pinned .watch__pin {
   position: sticky;
   top: 0;
-  height: 100vh;
-  padding: 80px 0 24px;
-  display: flex;
-  align-items: center;
+  padding: 76px 0 28px;
+  display: block;
 }
 
 .watch__inner {
@@ -913,6 +920,10 @@
 /* ---------------- credits ---------------- */
 
 .credits {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  background: var(--page);
   padding: 84px 0;
   border-bottom: 1px solid var(--wash-12);
 }
@@ -1484,8 +1495,12 @@
   .watch.is-pinned .watch__pin {
     position: static;
     height: auto;
-    padding: 52px 0;
+    padding: 0 0 52px;
     display: block;
+  }
+
+  .watch__headwrap {
+    padding: 56px 0 28px;
   }
 
   .how__grid {

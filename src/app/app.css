@@ -1730,3 +1730,15 @@
   color: var(--indigo);
   border-color: var(--line-30);
 }
+
+/* something is wrong with the account, and it is better said than hidden */
+.cloud-note {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid rgba(179, 38, 30, 0.25);
+  border-radius: 10px;
+  background: rgba(179, 38, 30, 0.05);
+  color: var(--red);
+  font-size: 12.5px;
+  line-height: 18px;
+}

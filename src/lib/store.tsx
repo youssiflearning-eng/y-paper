@@ -3,8 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   GoogleAuthProvider,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut as fbSignOut,
   type User as FirebaseUser,
 } from "firebase/auth";
@@ -20,7 +22,7 @@ import {
   setDoc,
   type Unsubscribe,
 } from "firebase/firestore";
-import { firebaseConfigured, getDb, getFbAuth } from "./firebase";
+import { firebaseConfigured, firebaseMissing, getDb, getFbAuth } from "./firebase";
 import type { MarkResult } from "./marking";
 
 export type Stroke = {
@@ -50,6 +52,8 @@ type Store = {
   user: User | null;
   uid: string | null;
   configured: boolean;
+  missing: string[];
+  authBusy: boolean;
   authError: string | null;
   cloudError: string | null;
   signIn: () => Promise<boolean>;
@@ -110,7 +114,24 @@ function readCredits(raw: unknown): Credits {
   });
 }
 
+/** Popup sign-in fails in some browsers (third-party storage blocked, or the
+ *  window is closed before it can answer). Those cases fall back to a full page
+ *  redirect, which always works because it is a first-party navigation. */
+const REDIRECT_FALLBACK = new Set([
+  "auth/popup-blocked",
+  "auth/popup-closed-by-user",
+  "auth/cancelled-popup-request",
+  "auth/operation-not-supported-in-this-environment",
+  "auth/web-storage-unsupported",
+  "auth/operation-not-allowed",
+]);
+
+function codeOf(err: unknown): string {
+  return typeof err === "object" && err && "code" in err ? String((err as { code: string }).code) : "";
+}
+
 function friendlierAuthError(code: string): string {
+  const host = typeof window !== "undefined" ? window.location.hostname : "this address";
   switch (code) {
     case "auth/popup-blocked":
       return "Your browser blocked the sign-in window. Allow pop-ups for this site and press the button again.";
@@ -118,9 +139,14 @@ function friendlierAuthError(code: string): string {
     case "auth/cancelled-popup-request":
       return "The sign-in window closed before you finished. Press it again when you are ready.";
     case "auth/unauthorized-domain":
-      return "This address is not on the Firebase authorised domains list yet. Add it in Firebase, Authentication, Settings, Authorised domains.";
+      return `Firebase still lists ${host} as unauthorised. Check Authentication → Settings → Authorised domains for exactly "${host}" (no https://, no trailing slash), then try again.`;
     case "auth/operation-not-allowed":
-      return "Google sign-in is not switched on in the Firebase console yet. Turn it on in Authentication, Sign-in method.";
+    case "auth/admin-restricted-operation":
+      return "Google sign-in is not switched on in the Firebase console yet. Turn it on in Authentication → Sign-in method → Google.";
+    case "auth/invalid-api-key":
+    case "auth/api-key-not-valid.-please-pass-a-valid-api-key.":
+    case "auth/api-key-not-valid":
+      return "Firebase rejected the web API key in this build. Check NEXT_PUBLIC_FIREBASE_API_KEY belongs to the y-papers web app, then redeploy.";
     case "auth/network-request-failed":
       return "The network blocked the sign-in request. Check your connection and try again.";
     default:
@@ -132,6 +158,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [credits, setCredits] = useState<Credits>(() => freshCredits());
   const [ink, setInk] = useState<Record<string, Stroke[]>>({});
@@ -153,6 +180,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setReady(true);
       return;
     }
+    // a redirect sign-in coming back from Google
+    getRedirectResult(auth)
+      .catch((err) => setAuthError(friendlierAuthError(codeOf(err))))
+      .finally(() => undefined);
+
     const stop = onAuthStateChanged(
       auth,
       (u) => {
@@ -253,20 +285,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // --- auth actions -----------------------------------------------------
   const signIn = useCallback(async () => {
     const auth = getFbAuth();
+    setAuthBusy(true);
     if (!auth) {
       setAuthError("not-configured");
+      setAuthBusy(false);
       return false;
     }
     setAuthError(null);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
       await signInWithPopup(auth, provider);
       return true;
     } catch (err) {
-      const code = typeof err === "object" && err && "code" in err ? String((err as { code: string }).code) : "";
+      const code = codeOf(err);
+      if (REDIRECT_FALLBACK.has(code)) {
+        // the popup route is blocked here: go there properly instead
+        try {
+          await signInWithRedirect(auth, provider);
+          return true;
+        } catch (second) {
+          setAuthError(friendlierAuthError(codeOf(second)));
+          return false;
+        }
+      }
       setAuthError(friendlierAuthError(code));
       return false;
+    } finally {
+      setAuthBusy(false);
     }
   }, []);
 
@@ -411,6 +458,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         : null,
       uid,
       configured: firebaseConfigured,
+      missing: firebaseMissing,
+      authBusy,
       authError,
       cloudError,
       signIn,
@@ -437,6 +486,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       ready,
       fbUser,
       uid,
+      authBusy,
       authError,
       cloudError,
       signIn,

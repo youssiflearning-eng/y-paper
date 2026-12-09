@@ -26,6 +26,18 @@ const config = {
 
 export const firebaseConfigured = Boolean(config.apiKey && config.projectId && config.appId);
 
+/** Which settings are absent, so the screen can say exactly what to add. */
+export const firebaseMissing = (
+  [
+    ["NEXT_PUBLIC_FIREBASE_API_KEY", config.apiKey],
+    ["NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN", config.authDomain],
+    ["NEXT_PUBLIC_FIREBASE_PROJECT_ID", config.projectId],
+    ["NEXT_PUBLIC_FIREBASE_APP_ID", config.appId],
+  ] as const
+)
+  .filter(([, value]) => !value)
+  .map(([name]) => name);
+
 let app: FirebaseApp | null = null;
 let db: Firestore | null = null;
 let auth: Auth | null = null;
