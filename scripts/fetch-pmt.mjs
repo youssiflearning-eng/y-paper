@@ -195,6 +195,20 @@ async function main() {
       console.log(
         `${subject.key} p${paper}: ${html.length}b title="${title}" pdfs=${files.length} download=${html.includes("/download/")}`,
       );
+      // what is the most recent paper this listing actually offers, and what is
+      // it called? Printed so a gap in the catalogue (a series PMT has not
+      // posted yet, or a filename we fail to read) is visible in the build log
+      // instead of quietly shrinking the library.
+      let newestYear = 0;
+      let newestName = "";
+      for (const url of files) {
+        const name = decodeURIComponent(url).split("/").pop() ?? "";
+        const y = name.match(/(June|November|March|February)\s+(\d{4})/i);
+        if (y && Number(y[2]) > newestYear) {
+          newestYear = Number(y[2]);
+          newestName = name;
+        }
+      }
       let kept = 0;
       for (const url of files) {
         const parsed = slugFrom(url);
@@ -209,7 +223,9 @@ async function main() {
         kept += 1;
       }
       listing.push({ page: `${subject.key} paper ${paper}`, urls: files.length, kept });
-      console.log(`${subject.key} paper ${paper}: ${files.length} files, ${kept} matched`);
+      console.log(
+        `${subject.key} paper ${paper}: ${files.length} files, ${kept} matched, newest=${newestYear} "${newestName}"`,
+      );
     }
   }
 
