@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
-  const targets = interleave(aiTargets()).slice(0, 9);
+  const targets = interleave(await aiTargets()).slice(0, 9);
   const prompt = 'Reply with this JSON and nothing else: {"ok":true}';
 
   const results = await Promise.all(

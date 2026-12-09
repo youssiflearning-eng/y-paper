@@ -7,8 +7,8 @@ import {
   COOLDOWN_MS,
   MAX_TRIES,
   RATE_LIMIT,
-  RETRY_ON,
   aiTargets,
+  hasKeys,
   answerText,
   ask,
   interleave,
@@ -188,11 +188,11 @@ function coerce(input: Incoming, raw: unknown): MarkResult {
 }
 
 export async function GET() {
-  return NextResponse.json({ configured: aiTargets().length > 0, ai: "y-Paper's AI" });
+  return NextResponse.json({ configured: hasKeys(), ai: "y-Paper's AI" });
 }
 
 export async function POST(request: Request) {
-  const targets = aiTargets();
+  const targets = await aiTargets();
 
   if (!targets.length) {
     return NextResponse.json(
@@ -291,8 +291,8 @@ export async function POST(request: Request) {
       lastStatus = reply.status;
       if (RATE_LIMIT.has(reply.status)) COOLED.set(targetId(target), Date.now() + COOLDOWN_MS);
       console.error(`marking: attempt ${tried} answered ${reply.status}`);
-      if (RETRY_ON.has(reply.status)) continue;
-      break;
+      // every failure moves on: one dead model name must never end the walk
+      continue;
     }
 
     let text = answerText(target, reply.body);

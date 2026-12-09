@@ -57,39 +57,153 @@ export function modelsFrom(value: string | undefined, fallback: string[]): strin
   return given.length ? given : fallback;
 }
 
-export function aiTargets(): Target[] {
+/** One service and the keys it was given. */
+type Service = { kind: Target["kind"]; base: string; keys: string[] };
+
+const GROQ_BASE = "https://api.groq.com/openai/v1";
+const NIM_BASE = "https://integrate.api.nvidia.com/v1";
+
+export function services(): Service[] {
+  return [
+    { kind: "google" as const, base: "", keys: keysOf(GOOGLE_KEYS) },
+    { kind: "compatible" as const, base: GROQ_BASE, keys: keysOf(GROQ_KEYS) },
+    { kind: "compatible" as const, base: NIM_BASE, keys: keysOf(NIM_KEYS) },
+  ].filter((s) => s.keys.length > 0);
+}
+
+export function hasKeys(): boolean {
+  return services().length > 0;
+}
+
+/**
+ * Model names are the one thing that rots: a name that answered last term is a
+ * 404 this term, and a retired one is a 410. So nothing here is trusted for
+ * long - each service is asked what it actually offers, and the answer is kept
+ * for ten minutes. Asking is cheap; a dead model name is not.
+ */
+const MODEL_CACHE = new Map<string, { at: number; models: string[] }>();
+const DISCOVER_MS = 4_000;
+const CACHE_MS = 10 * 60_000;
+
+const GOOGLE_NO = /(embedding|aqa|imagen|veo|tts|audio|live|learnlm|image)/i;
+const VISION = /(vision|llama-4|scout|maverick|vl|llava|vila|pixtral|kosmos|idefics|internvl|molmo|gemma-3)/i;
+const NOT_VISION = /(whisper|tts|embed|guard|rerank|safety|moderation)/i;
+
+function scoreGoogle(id: string): number {
+  let score = 0;
+  if (/flash/i.test(id)) score += 40;
+  if (/lite/i.test(id)) score -= 12;
+  if (/pro/i.test(id)) score += 8;
+  if (/(exp|preview|experimental|thinking|tts|image)/i.test(id)) score -= 30;
+  const version = /(\d+(?:\.\d+)?)/.exec(id);
+  if (version) score += Math.min(9, Number(version[1]));
+  return score;
+}
+
+function scoreVision(id: string): number {
+  let score = 0;
+  if (/llama-4/i.test(id)) score += 20;
+  if (/qwen3|qwen-3/i.test(id)) score += 18;
+  if (/nemotron/i.test(id)) score += 14;
+  if (/(^|[^a-z])(vl|vision)/i.test(id)) score += 6;
+  if (/instruct/i.test(id)) score += 2;
+  if (/preview|exp|deprecat/i.test(id)) score -= 6;
+  const version = /(\d+(?:\.\d+)?)/.exec(id);
+  if (version) score += Math.min(8, Number(version[1]) / 8);
+  return score;
+}
+
+function rank(service: Service, ids: string[]): string[] {
+  const clean = [...new Set(ids.map((id) => id.replace(/^models\//, "").trim()).filter(Boolean))];
+  if (service.kind === "google") {
+    return clean.filter((id) => /gemini/i.test(id) && !GOOGLE_NO.test(id)).sort((a, b) => scoreGoogle(b) - scoreGoogle(a));
+  }
+  const vision = clean.filter((id) => VISION.test(id) && !NOT_VISION.test(id));
+  // a text-only model cannot read a page, so if nothing looks multimodal the
+  // service is left out rather than guessed at
+  return vision.sort((a, b) => scoreVision(b) - scoreVision(a));
+}
+
+export async function discover(service: Service): Promise<string[]> {
+  const cacheKey = `${service.kind}:${service.base}`;
+  const hit = MODEL_CACHE.get(cacheKey);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.models;
+
+  const key = service.keys[0];
+  const url =
+    service.kind === "google"
+      ? `https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(key)}`
+      : `${service.base}/models`;
+  try {
+    const res = await fetch(url, {
+      headers:
+        service.kind === "google"
+          ? { accept: "application/json" }
+          : { accept: "application/json", authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(DISCOVER_MS),
+      cache: "no-store",
+    });
+    if (!res.ok) return hit?.models ?? [];
+    const body = (await res.json()) as {
+      models?: { name?: string; supportedGenerationMethods?: string[] }[];
+      data?: { id?: string }[];
+    };
+    const ids =
+      service.kind === "google"
+        ? (body.models ?? [])
+            .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+            .map((m) => String(m.name ?? ""))
+        : (body.data ?? []).map((m) => String(m.id ?? ""));
+    const models = rank(service, ids);
+    MODEL_CACHE.set(cacheKey, { at: Date.now(), models });
+    return models;
+  } catch {
+    return hit?.models ?? [];
+  }
+}
+
+/** What the owner set by hand, if anything, for this service. */
+function chosenByHand(service: Service): string[] {
+  const value =
+    service.kind === "google"
+      ? process.env.MARKING_MODEL
+      : service.base === GROQ_BASE
+        ? process.env.GROQ_MODEL
+        : process.env.NIM_MODEL;
+  return modelsFrom(value, []);
+}
+
+/**
+ * Every key becomes a target, paired with the models that service says it has.
+ * A name set in the environment is tried first; the discovered ones follow, so
+ * a retired name costs one fast 404 and never the page.
+ */
+export async function aiTargets(): Promise<Target[]> {
+  const all = services();
+  // ask every service at the same time: none of them should wait on another
+  const found = await Promise.all(all.map(async (service) => ({ service, models: await discover(service) })));
+
   const out: Target[] = [];
-
-  // Gemini reads handwriting best, so its keys are tried first
-  for (const model of modelsFrom(process.env.MARKING_MODEL, ["gemini-2.5-flash", "gemini-2.0-flash"]).slice(0, 2)) {
-    for (const key of keysOf(GOOGLE_KEYS)) out.push({ kind: "google", key, base: "", model });
-  }
-
-  const groqModels = modelsFrom(process.env.GROQ_MODEL, [
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "meta-llama/llama-4-maverick-17b-128e-instruct",
-  ]);
-  for (const model of groqModels.slice(0, 2)) {
-    for (const key of keysOf(GROQ_KEYS)) {
-      out.push({ kind: "compatible", key, base: "https://api.groq.com/openai/v1", model });
+  for (const { service, models } of found) {
+    const wanted: string[] = [...chosenByHand(service)];
+    for (const model of models) {
+      if (!wanted.includes(model)) wanted.push(model);
+    }
+    if (!wanted.length && service.kind === "google") {
+      // the alias a service keeps pointing at its current flash model
+      wanted.push("gemini-flash-latest");
+    }
+    for (const model of wanted.slice(0, 3)) {
+      for (const key of service.keys) {
+        out.push({ kind: service.kind, key, base: service.base, model });
+      }
     }
   }
-
-  const nimModels = modelsFrom(process.env.NIM_MODEL, [
-    "meta/llama-3.2-90b-vision-instruct",
-    "microsoft/phi-3.5-vision-instruct",
-  ]);
-  for (const model of nimModels.slice(0, 2)) {
-    for (const key of keysOf(NIM_KEYS)) {
-      out.push({ kind: "compatible", key, base: "https://integrate.api.nvidia.com/v1", model });
-    }
-  }
-
   return out;
 }
 
 /** Errors worth moving on from: quota, bad key, missing model, overload. */
-export const RETRY_ON = new Set([400, 401, 403, 404, 408, 409, 429, 500, 502, 503, 504]);
+export const RETRY_ON = new Set([400, 401, 403, 404, 405, 408, 409, 410, 413, 415, 422, 429, 500, 502, 503, 504]);
 export const RATE_LIMIT = new Set([429, 503]);
 
 /** a target that has just run out of quota is left alone for a minute */
