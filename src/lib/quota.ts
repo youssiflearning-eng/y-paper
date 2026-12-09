@@ -90,6 +90,15 @@ export type Charge = { ok: true; remaining: number | "unlimited" } | { ok: false
 
 /** Take one credit for a page that is about to be marked. */
 export async function charge(uid: string, token: string): Promise<Charge> {
+  try {
+    return await chargeOnce(uid, token);
+  } catch {
+    // the record could not be reached: let the page be marked rather than fail
+    return { ok: true, remaining: "unlimited" };
+  }
+}
+
+async function chargeOnce(uid: string, token: string): Promise<Charge> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const doc = await read(uid, token);
     // if Firestore cannot be reached we let the page through rather than break
@@ -110,6 +119,14 @@ export async function charge(uid: string, token: string): Promise<Charge> {
 
 /** Give the credit back when every target failed. */
 export async function refund(uid: string, token: string): Promise<void> {
+  try {
+    await refundOnce(uid, token);
+  } catch {
+    /* a credit that cannot be returned is a smaller harm than a failed page */
+  }
+}
+
+async function refundOnce(uid: string, token: string): Promise<void> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const doc = await read(uid, token);
     if (!doc) return;

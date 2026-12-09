@@ -17,9 +17,19 @@ let cache: { at: number; keys: Record<string, NodeJsonWebKey> } = { at: 0, keys:
 async function certs(force = false): Promise<Record<string, NodeJsonWebKey>> {
   const fresh = Date.now() - cache.at < 55 * 60_000;
   if (!force && fresh && Object.keys(cache.keys).length) return cache.keys;
-  const res = await fetch(CERTS_URL, { headers: { accept: "application/json" }, cache: "no-store" });
+  let res: Response;
+  try {
+    res = await fetch(CERTS_URL, { headers: { accept: "application/json" }, cache: "no-store" });
+  } catch {
+    return cache.keys;
+  }
   if (!res.ok) return cache.keys;
-  const body = (await res.json()) as { keys?: { kid: string; n: string; e: string; alg?: string }[] };
+  let body: { keys?: { kid: string; n: string; e: string; alg?: string }[] };
+  try {
+    body = (await res.json()) as typeof body;
+  } catch {
+    return cache.keys;
+  }
   const keys: Record<string, NodeJsonWebKey> = {};
   for (const k of body.keys ?? []) {
     if (k.kid) keys[k.kid] = { kty: "RSA", n: k.n, e: k.e, alg: "RS256" };
