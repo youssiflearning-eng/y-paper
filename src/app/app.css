@@ -835,20 +835,22 @@
 
 /* every page of the paper, one under the other, on one scroll */
 .ws-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 18px;
+  /* plain block flow: no flex shrinking anywhere near the sheets */
+  display: block;
   flex: none;
   align-self: flex-start;
   height: auto;
   max-width: 100%;
 }
 
+.ws-stack > * + * {
+  margin-top: 18px;
+}
+
 .ws-paper {
   position: relative;
+  display: block;
   width: 100%;
-  flex: none;
   height: auto;
   background: #fff;
   border: 1.5px solid var(--wash-12);
