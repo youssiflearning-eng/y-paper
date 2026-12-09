@@ -28,10 +28,14 @@ lives, and `tests/naming.test.ts` proves it.
 | Piece | State |
 |---|---|
 | The three screens, the landing hero, the picker, the workspace, the correction panel | Done |
-| Firebase Auth (Google), Firestore, Cloud Storage, the security rules | Done — needs your project enabled and the rules deployed |
-| The quota: five pages per rolling 24 hours, claimed atomically, refunded on failure | Done — needs the service account |
+| Firebase Auth (Google), Firestore, Cloud Storage, the security rules | Done — needs your project enabled and the rules deployed (section 2.4) |
+| The quota: five pages per rolling 24 hours, claimed atomically, refunded on failure | Done, and proved against a real Firestore (section 3) — needs the service account |
 | The marking model | **Needs one key from you** (section 5) |
 | The Python annotator worker | **Needs deploying from you** (section 6) |
+
+Nothing in this repository talks to a database, a bucket or a model until those
+three secrets are in place. Until then the app signs in, writes, and says
+plainly that it cannot mark yet.
 
 Nothing above needs a database you have to run, a bucket you have to create, or
 an OAuth application to register: the Firebase project `y-papers` already
