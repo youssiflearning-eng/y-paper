@@ -80,7 +80,7 @@ export function QuotaChip({ quota, onOpenBlocked }: Props) {
             <p>
               {blocked
                 ? `You have marked ${quota.used} of ${quota.limit} pages. The next one comes back at ${nextAt(quota)} — in ${countdown(quota)}.`
-                : `You have marked ${quota.used} of ${quota.limit} pages today. Pages reset every 24 hours, and a page that fails to mark is given straight back.`}
+                : `You have marked ${quota.used} of ${quota.limit} pages. Each page comes back 24 hours after you use it, and a page that fails to mark is given straight back.`}
             </p>
             <div className="meter" aria-hidden="true">
               {Array.from({ length: quota.limit }, (_, index) => (

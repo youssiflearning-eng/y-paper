@@ -205,10 +205,14 @@ export function Dashboard({ name, papers }: Props) {
             </div>
           ) : null}
           <span className="stat__note">
+            {/* the window rolls: a page comes back exactly 24 hours after it was
+                used, so what returns next is ONE page, not all five */}
             {quotaKnown
-              ? resetsIn
-                ? `Back to ${limit} in ${resetsIn}`
-                : `${limit} a day, reset every 24 hours`
+              ? remaining >= limit
+                ? `${limit} a day. Each page returns 24 hours after you use it.`
+                : resetsIn
+                  ? `Next page back in ${resetsIn}`
+                  : 'The next page is available now'
               : statsState === 'loading'
                 ? 'Checking…'
                 : 'Not available yet'}
