@@ -19,14 +19,16 @@ export const metadata: Metadata = {
     template: `%s · ${PRODUCT_NAME}`,
   },
   description:
-    'Choose a paper, write your answers on the page, and have it marked page by page.',
+    'Write your answers straight on the question paper and get it marked page by page: ' +
+    'Cambridge Biology, Chemistry and Physics, scored part by part, with the correction for every mark lost.',
   applicationName: PRODUCT_NAME,
   creator: PRODUCT_NAME,
   publisher: PRODUCT_NAME,
   openGraph: {
     title: `${PRODUCT_NAME} · mark a paper, page by page`,
     description:
-      'Choose a paper, write your answers on the page, and have it marked page by page.',
+      'Write your answers straight on the question paper and get it marked page by page: ' +
+      'Cambridge Biology, Chemistry and Physics, scored part by part, with the correction for every mark lost.',
     type: 'website',
     siteName: PRODUCT_NAME,
   },
@@ -34,7 +36,8 @@ export const metadata: Metadata = {
     card: 'summary',
     title: `${PRODUCT_NAME} · mark a paper, page by page`,
     description:
-      'Choose a paper, write your answers on the page, and have it marked page by page.',
+      'Write your answers straight on the question paper and get it marked page by page: ' +
+      'Cambridge Biology, Chemistry and Physics, scored part by part, with the correction for every mark lost.',
   },
   robots: { index: true, follow: true },
 };

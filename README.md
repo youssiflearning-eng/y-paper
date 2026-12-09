@@ -349,12 +349,17 @@ storage.rules   the ownership policy for the files
 
 ## 10. The landing page
 
-The landing page is one long, light page in five movements: the bar, the hero
-with the live demonstration, the subjects, the three steps, the correction that
+The landing page is one long, light page in six movements: the bar, the hero
+with the live demonstration, the papers, the three steps, the correction that
 comes back, and the way in.
 
 - **Light only.** There is no dark theme any more: `app/globals.css` defines
   one palette, and the page is paper-coloured in every browser.
+- **The material is glass.** The bar, the subject cards, the steps and the
+  closing panel are panes of glass: `backdrop-filter` over a slow blush
+  aurora, a rim of light along the top edge, a specular band across the
+  upper left, and a soft shadow underneath. `.glass` is the whole recipe, and
+  the page behind it is always moving, so the glass has something to bend.
 - **The big words are set in a book face** (`--font-display`), and the
   handwritten face is kept for the handwriting — the marks, the corrections and
   the answers, exactly as they appear in the product.
@@ -367,7 +372,12 @@ comes back, and the way in.
 - **It shows the product.** The correction panel is built from
   `public/landing/landing-fixture.json` — the same fixture the demonstration
   plays back — so the marks, the issue, the model answer and the tip on the
-  landing page are the product's own.
+  landing page are the product's own. The three subject cards are built from
+  `lib/catalogue.ts`, so the codes, the years, the sessions and the number of
+  papers are the catalogue's own numbers.
+- **The sign-in is quick.** `components/SignInButton.tsx` prepares the Firebase
+  app and its sign-in storage in the browser's idle time, so by the time a
+  student reaches the button the only work left is opening Google's window.
 
 The privacy line names only **Y-Paper AI** (`AI_NAME` in `lib/brand.ts`); no
 provider, model or version reaches the page.

@@ -61,7 +61,7 @@ export function CorrectionShowcase() {
           </ul>
         </div>
 
-        <div className="show__panel reveal reveal--fade" aria-label="An example correction">
+        <div className="show__panel glass reveal reveal--fade" aria-label="An example correction">
           <div className="show__panel-head">
             <div>
               <span className="show__panel-eyebrow">Correction</span>

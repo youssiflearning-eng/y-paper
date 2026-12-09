@@ -18,7 +18,7 @@ export function Steps() {
       </p>
 
       <div className="lp-steps">
-        <article className="lp-step reveal">
+        <article className="lp-step glass reveal">
           <span className="lp-step__n">01</span>
           <h3 className="lp-step__title">Choose a paper</h3>
           <p className="lp-step__body">
@@ -32,7 +32,7 @@ export function Steps() {
           </div>
         </article>
 
-        <article className="lp-step reveal reveal--later">
+        <article className="lp-step glass reveal reveal--slow">
           <span className="lp-step__n">02</span>
           <h3 className="lp-step__title">Write on the page</h3>
           <p className="lp-step__body">
@@ -47,7 +47,7 @@ export function Steps() {
           </div>
         </article>
 
-        <article className="lp-step reveal reveal--slow">
+        <article className="lp-step glass reveal reveal--later">
           <span className="lp-step__n">03</span>
           <h3 className="lp-step__title">Get the correction</h3>
           <p className="lp-step__body">
