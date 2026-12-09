@@ -97,3 +97,13 @@ html[data-motion="2"] .v3-workspace .app-nav-item{transition:none}
 @media(max-width:480px){.v3-tier-options{grid-template-columns:1fr}.v3-tier-choice:last-child:nth-child(3){grid-column:auto}}
 .v3-suggested-plan{padding:24px;margin:24px 0}.v3-suggested-plan>.v3-muted{margin-top:12px}.v3-plan-empty{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}.v3-plan-empty p{color:var(--ink-3);font-size:.875rem}.v3-plan-shortfall{background:var(--surface-sunken);border:1px solid var(--line-strong);border-radius:8px;padding:12px;margin-top:16px;font-size:.875rem}.v3-plan-shortfall button{color:var(--brand);text-decoration:underline;font-weight:600}.v3-suggested-weeks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}.v3-suggested-weeks section{border-top:1px solid var(--line);padding-top:12px}.v3-suggested-weeks h3{font-weight:600}.v3-suggested-weeks h3 small,.v3-suggested-weeks li small{display:block;font-size:.75rem;color:var(--ink-3);font-weight:400;margin-top:4px}.v3-suggested-weeks li{display:flex;justify-content:space-between;align-items:start;gap:8px;border-bottom:1px solid var(--line);padding:12px 0;font-size:.875rem}.v3-suggested-weeks li div{min-width:0;overflow-wrap:anywhere}.v3-suggested-weeks li button{flex:none}
 @media(max-width:640px){.v3-suggested-weeks{grid-template-columns:1fr}}
+
+/* Public top bar on phones: a Menu disclosure replaces the hidden links (v4 section 13.2). */
+.v3-nav-menu{display:none;position:relative}
+.v3-nav-menu>summary{list-style:none;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;border:1px solid var(--line);border-radius:999px;color:var(--ink-2);font-size:.875rem;font-weight:500;cursor:pointer}
+.v3-nav-menu>summary::-webkit-details-marker{display:none}
+.v3-nav-menu>summary:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+.v3-nav-menu nav{position:absolute;right:0;top:calc(100% + 8px);z-index:20;display:grid;min-width:200px;padding:8px;background:var(--surface);box-shadow:0 12px 32px rgb(93 2 42 / .12);border:1px solid var(--line);border-radius:12px}
+.v3-nav-menu nav a{display:flex;align-items:center;min-height:44px;padding:0 12px;color:var(--ink-2);font-size:.95rem;font-weight:500;border-radius:8px}
+.v3-nav-menu nav a:hover,.v3-nav-menu nav a:focus-visible{background:var(--surface-sunken);outline:none}
+@media(max-width:767px){.v3-nav-menu{display:block}.v3-landing-nav .v3-button{white-space:nowrap;padding-inline:14px}}
