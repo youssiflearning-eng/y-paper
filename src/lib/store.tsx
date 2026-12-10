@@ -23,7 +23,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { firebaseConfigured, firebaseMissing, getDb, getFbAuth } from "./firebase";
-import { isOwnerEmail } from "./owner";
+import { isOwnerEmail, OWNER_PAYS } from "./owner";
 import type { MarkResult } from "./marking";
 
 export type Stroke = {
@@ -73,6 +73,7 @@ type Store = {
   /** the Firebase token the server checks, refreshed on every request */
   getIdToken: (force?: boolean) => Promise<string | null>;
   applyCredits: (remaining: number) => void;
+  syncCredits: (remaining: number) => Promise<void>;
   nextResetAt: number;
   resetLabel: string;
   countdownLabel: string;
@@ -344,8 +345,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // --- credits ----------------------------------------------------------
   const spendCredit = useCallback(
     async (label: string) => {
-      // the owner account has no daily limit, and nothing is written for it
-      if (isOwnerEmail(fbUser?.email)) return true;
+      // the owner account has no daily limit unless the site charges everyone
+      if (isOwnerEmail(fbUser?.email) && !OWNER_PAYS) return true;
       const db = getDb();
       if (!db || !uid) return false;
       const userRef = doc(db, "users", uid);
@@ -374,6 +375,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const applyCredits = useCallback((remaining: number) => {
     setCredits((prev) => ({ ...prev, remaining: Math.max(0, remaining) }));
   }, []);
+
+  /**
+   * Show a new count and write it down.
+   *
+   * The server takes the credit and, when it can, reports the number left. This
+   * puts that number on screen at once and lowers the record to match, so a
+   * page that was spent stays spent after a reload. It only ever lowers: the
+   * Firestore rules would refuse a raise, and so would this.
+   */
+  const syncCredits = useCallback(
+    async (remaining: number) => {
+      const next = Math.max(0, Math.min(5, Math.round(remaining)));
+      setCredits((prev) => {
+        if (next >= prev.remaining) return prev;
+        return { ...prev, remaining: next };
+      });
+      const db = getDb();
+      if (!db || !uid) return;
+      try {
+        await setDoc(doc(db, "users", uid), { credits: { remaining: next } }, { merge: true });
+      } catch {
+        /* the server's own write is the record of truth */
+      }
+    },
+    [uid],
+  );
 
   const getIdToken = useCallback(async (force = false) => {
     const auth = getFbAuth();
@@ -498,9 +525,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       credits,
       creditsLeft: credits.remaining,
       isOwner,
-      unlimited: isOwner,
+      unlimited: isOwner && !OWNER_PAYS,
       getIdToken,
       applyCredits,
+      syncCredits,
       nextResetAt,
       resetLabel,
       countdownLabel,
@@ -530,6 +558,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       isOwner,
       getIdToken,
       applyCredits,
+      syncCredits,
       nextResetAt,
       resetLabel,
       countdownLabel,

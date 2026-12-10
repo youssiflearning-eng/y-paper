@@ -13,6 +13,7 @@ import { findPaperBySlug, paperSlug } from "@/lib/catalogue";
 import { TEXT_SIZE } from "@/lib/hand";
 import { pageToPng, strokesToPng } from "@/lib/renderInk";
 import { markSchemeText } from "@/lib/markScheme";
+import { OWNER_PAYS } from "@/lib/owner";
 import { paperFiles, readerHref } from "@/lib/paperLinks";
 import { answerHeight, questionsForPage } from "@/lib/questions";
 import { useStore, type MarkedRecord, type Stroke } from "@/lib/store";
@@ -35,6 +36,7 @@ function WorkspaceInner() {
     countdownLabel,
     getIdToken,
     applyCredits,
+    syncCredits,
     addMarked,
     saveInk,
     getInk,
@@ -356,12 +358,14 @@ function WorkspaceInner() {
 
       // the server already took the credit for this page; the number it sends
       // back is the truth, so the pill never drifts from the record
+      // A marked page costs one credit, and it must be visible at once: the
+      // server's number when it has one, otherwise one less than now. It is
+      // written down as well, so the drop survives a reload.
+      const charged = payload.counted === "charged" || (payload.counted === "owner" && OWNER_PAYS);
       if (typeof payload.credits === "number") {
-        applyCredits(payload.credits);
-      } else if (payload.counted === "charged") {
-        // the server took the credit but could not tell us the new number: show
-        // the drop here so a spent page is never invisible in the pill
-        applyCredits(Math.max(0, creditsLeft - 1));
+        await syncCredits(payload.credits);
+      } else if (charged) {
+        await syncCredits(Math.max(0, creditsLeft - 1));
       }
 
       setProgress(1);
