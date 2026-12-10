@@ -3106,3 +3106,693 @@
     animation: none;
   }
 }
+
+/* ===============================================================
+   Material pass, applied last so it settles every surface at once.
+   The shell becomes a window: the ambient field behind it shows
+   through the rails, the bars and the cards. The paper a student
+   writes on stays pure white, because that is the page, not glass.
+   =============================================================== */
+
+.ws,
+.mark-page,
+.dash-page,
+.app {
+  background: transparent;
+}
+
+/* bars: thin pane, bright top edge, the spectrum kept on the far edge only */
+.ws-bar,
+.reader__bar,
+.mp-bar,
+.site-bar {
+  background: rgba(255, 255, 255, 0.52);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  backdrop-filter: blur(28px) saturate(185%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 12px 34px -30px rgba(23, 12, 121, 0.55);
+}
+
+/* rails and page strips: deeper pane, so small type still reads */
+.ws-pages,
+.ws-rail,
+.mp-rail {
+  background: rgba(255, 255, 255, 0.46);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+  border-color: rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* cards: the same material, a little denser where there is text to read */
+.dash__card,
+.admin__card,
+.series,
+.pick,
+.confirm__card,
+.credit-pill {
+  background: rgba(255, 255, 255, 0.6);
+  -webkit-backdrop-filter: blur(26px) saturate(175%);
+  backdrop-filter: blur(26px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35),
+    0 0 0 0.5px rgba(23, 12, 121, 0.09),
+    0 26px 60px -40px rgba(23, 12, 121, 0.5);
+}
+
+/* the existing liquid panes get the same deeper pull, and keep their rim */
+.liquid {
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+}
+
+/* the paper stays paper */
+.mp-paper,
+.ws-paper,
+.ws-realpage,
+.page-sheet {
+  background: #ffffff;
+}
+
+/* a pane lifts a hair when it is pointed at, which is how glass behaves */
+.dash__card,
+.series,
+.pick {
+  transition:
+    transform var(--fast) var(--ease-out),
+    box-shadow var(--fast) var(--ease-out),
+    background-color var(--fast) var(--ease-out);
+}
+
+.dash__card:hover,
+.series:hover,
+.pick:hover {
+  background-color: rgba(255, 255, 255, 0.7);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 0 0 0.5px rgba(23, 12, 121, 0.12),
+    0 34px 70px -44px rgba(23, 12, 121, 0.58);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ws,
+  .mark-page {
+    background: #f6f6fc;
+  }
+
+  .ws-bar,
+  .reader__bar,
+  .mp-bar,
+  .site-bar,
+  .ws-pages,
+  .ws-rail,
+  .mp-rail,
+  .dash__card,
+  .admin__card,
+  .series,
+  .pick,
+  .confirm__card,
+  .credit-pill,
+  .liquid {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash__card,
+  .series,
+  .pick {
+    transition: none;
+  }
+}
+
+/* ===============================================================
+   The new dashboard.
+   One greeting, three numbers, the page you left open, the marks that
+   came back, and how it works. Everything is the same glass; nothing
+   is a box drawn on top of a box.
+   =============================================================== */
+
+.dash {
+  display: grid;
+  gap: 22px;
+  padding-bottom: 40px;
+}
+
+.dash-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 30px 4px 6px;
+}
+
+.dash-hero__eyebrow {
+  margin: 0 0 6px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--indigo-60);
+}
+
+.dash-hero__greet {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 52px;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+}
+
+.dash-hero__sub {
+  margin: 10px 0 0;
+  max-width: 62ch;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--indigo-80);
+}
+
+.dash-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.dash-hero__right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 10px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 18px 40px -34px rgba(23, 12, 121, 0.5);
+}
+
+.avatar--lg {
+  width: 44px;
+  height: 44px;
+  font-size: 17px;
+}
+
+.dash-hero__who {
+  display: grid;
+  gap: 1px;
+}
+
+.dash-hero__name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dash-hero__mail {
+  font-size: 11px;
+  color: var(--indigo-60);
+}
+
+/* the numbers ---------------------------------------------------- */
+
+.dash-stats {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: 14px;
+}
+
+.dash-tile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  min-height: 128px;
+}
+
+.dash-tile--credits {
+  gap: 20px;
+}
+
+.dash-tile__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dash-tile__title {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 22px;
+  line-height: 1.1;
+}
+
+.dash-tile__num {
+  font-family: var(--font-hand);
+  font-size: 44px;
+  line-height: 1;
+  min-width: 84px;
+}
+
+.dash-tile__line {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--indigo-80);
+}
+
+.dash-link {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--indigo);
+  text-decoration: none;
+  border-bottom: 1.5px solid rgba(23, 12, 121, 0.25);
+  width: fit-content;
+  padding-bottom: 1px;
+}
+
+.dash-link:hover {
+  border-bottom-color: var(--indigo);
+}
+
+/* the credits ring: track and fill, one shared geometry */
+.ring {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ring__track {
+  fill: none;
+  stroke: rgba(23, 12, 121, 0.12);
+  stroke-width: 7;
+}
+
+.ring__fill {
+  fill: none;
+  stroke: var(--indigo);
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 900ms var(--ease-out);
+}
+
+.ring__value {
+  font-family: var(--font-hand);
+  font-size: 30px;
+  line-height: 1;
+  transform: translateY(-1px);
+}
+
+.ring__caption {
+  position: absolute;
+  bottom: 12px;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: var(--indigo-60);
+}
+
+/* two panels: the page you left open, the marks that came back ----- */
+
+.dash-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.dash-panel {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 20px 22px 22px;
+  border-radius: 20px;
+  min-height: 240px;
+}
+
+.dash-panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dash-panel__title {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.dash-chip {
+  font-size: 10.5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(23, 12, 121, 0.07);
+  color: var(--indigo-80);
+  white-space: nowrap;
+}
+
+.dash-continue__name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dash-continue__meta {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--indigo-80);
+}
+
+.dash-continue__pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.dash-page-dot {
+  width: 15px;
+  height: 19px;
+  border-radius: 3px;
+  background: rgba(23, 12, 121, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(23, 12, 121, 0.08);
+}
+
+.dash-page-dot.is-marked {
+  background: var(--mint);
+  box-shadow: inset 0 0 0 1px rgba(23, 12, 121, 0.25);
+}
+
+.dash-page-dot.is-here {
+  background: var(--indigo);
+  box-shadow: 0 0 0 2px rgba(23, 12, 121, 0.14);
+}
+
+.dash-page-more {
+  font-size: 10.5px;
+  color: var(--indigo-60);
+}
+
+.dash-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.dash-rows .recent-row {
+  border-radius: 12px;
+  padding: 9px 10px;
+}
+
+.dash-rows .recent-row:hover {
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.recent-row__left {
+  display: grid;
+  gap: 1px;
+}
+
+.dash-empty {
+  display: grid;
+  gap: 4px;
+  padding: 16px 4px;
+}
+
+.dash-empty .hand {
+  font-family: var(--font-hand);
+  font-size: 22px;
+  margin: 0;
+}
+
+.dash-empty p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--indigo-80);
+  max-width: 46ch;
+}
+
+/* how it works ---------------------------------------------------- */
+
+.dash-how {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.dash-how__step {
+  display: flex;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 18px;
+}
+
+.dash-how__step h3 {
+  margin: 0 0 3px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dash-how__step p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--indigo-80);
+}
+
+.dash-how__n {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--indigo);
+  color: #fff;
+  margin-top: 2px;
+}
+
+.dash-foot {
+  margin: 0;
+  font-size: 11px;
+  color: var(--indigo-60);
+  text-align: center;
+}
+
+/* the whole board arrives in one movement */
+.dash > * {
+  animation: reveal-up 460ms var(--ease-out) both;
+}
+
+.dash > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+
+.dash > *:nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.dash > *:nth-child(3) {
+  animation-delay: 120ms;
+}
+
+.dash > *:nth-child(4) {
+  animation-delay: 180ms;
+}
+
+.dash > *:nth-child(5) {
+  animation-delay: 240ms;
+}
+
+@media (max-width: 1020px) {
+  .dash-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .dash-tile--credits {
+    grid-column: 1 / -1;
+  }
+
+  .dash-split,
+  .dash-how {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .dash-hero {
+    flex-direction: column-reverse;
+    padding-top: 16px;
+  }
+
+  .dash-hero__greet {
+    font-size: 38px;
+  }
+
+  .dash-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .dash-tile {
+    min-height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash > *,
+  .ring__fill {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ===============================================================
+   The shell: a floating rail of glass beside a wide desk.
+   The rail no longer paints a wall down the page; it floats, so the
+   ambient field runs behind it and the active item is a pane of its
+   own. The desk keeps its full width for the paper.
+   =============================================================== */
+
+.app-shell {
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.side {
+  width: 220px;
+  top: 14px;
+  bottom: 14px;
+  left: 14px;
+  padding: 16px 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.5);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.4),
+    0 0 0 0.5px rgba(23, 12, 121, 0.08),
+    0 30px 70px -46px rgba(23, 12, 121, 0.55);
+}
+
+.side__logo {
+  padding: 6px 10px 18px;
+}
+
+.side__item {
+  height: 40px;
+  border-radius: 12px;
+  gap: 10px;
+  transition:
+    background-color var(--fast) var(--ease-out),
+    box-shadow var(--fast) var(--ease-out),
+    transform var(--fast) var(--ease-out);
+}
+
+.side__item:hover {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.side__item.is-active {
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--indigo);
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 0 0 0.5px rgba(23, 12, 121, 0.12),
+    0 10px 22px -18px rgba(23, 12, 121, 0.55);
+}
+
+.side__item.is-active::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--indigo);
+}
+
+.side__foot {
+  padding: 0;
+}
+
+.side__user {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 14px;
+  padding: 9px 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.side__user:hover {
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.app-main {
+  padding: 8px 40px 56px;
+  max-width: 1220px;
+}
+
+@media (max-width: 1020px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    display: none;
+  }
+
+  .app-main {
+    padding: 16px 18px 96px;
+    max-width: none;
+  }
+
+  .tabbar {
+    display: flex;
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 40;
+    padding: 8px 6px;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    background: rgba(255, 255, 255, 0.66);
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    backdrop-filter: blur(26px) saturate(180%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 0 0 0.5px rgba(23, 12, 121, 0.1),
+      0 24px 60px -40px rgba(23, 12, 121, 0.6);
+  }
+
+  .tabbar__item.is-active {
+    background: rgba(255, 255, 255, 0.9);
+    border-radius: 14px;
+  }
+}

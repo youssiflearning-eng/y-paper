@@ -738,55 +738,278 @@ button {
 }
 
 /* ===============================================================
-   Clarity pass.
-   No frosted glass, no prism rim, no sheen, no decorative blobs.
-   Every surface a person reads or taps is a plain white card with a
-   hairline and a quiet shadow, so the page behind it is never
-   guessed at. Colour stays where it means something.
+   Liquid glass.
+   One material for the whole inside of the site: a pane that carries
+   light rather than paint. It is made of four honest parts, and every
+   part has a job.
+
+   1. the body: a translucent white, so what is behind it matters
+   2. the tint: a faint lift from the top left, like light crossing a
+      thick slab, never a flat white fill
+   3. the edge: a bright 1px rim with a soft inner highlight, which is
+      what reads as thickness, plus a darker hairline outside it so the
+      pane still has an edge on a white background
+   4. the catch-light: a single diagonal sheen that stops before the
+      middle, so the pane never looks like plastic wrap
+
+   Colour behind the glass does the rest. The ambient field below puts
+   mint, indigo and lilac light under everything, far out of focus, so a
+   blurred pane has something to pull apart. Text sits on top at full
+   contrast: glass is the surface, never the ink.
    =============================================================== */
+
+:root {
+  --lg-tint: rgba(255, 255, 255, 0.62);
+  --lg-tint-strong: rgba(255, 255, 255, 0.82);
+  --lg-tint-quiet: rgba(255, 255, 255, 0.44);
+  --lg-edge: rgba(255, 255, 255, 0.85);
+  --lg-hair: rgba(23, 12, 121, 0.1);
+  --lg-inner: rgba(255, 255, 255, 0.75);
+  --lg-drop: 0 26px 60px -38px rgba(23, 12, 121, 0.5), 0 3px 10px -6px rgba(23, 12, 121, 0.22);
+  --lg-blur: 26px;
+}
+
+/* The ambient field: light under the glass, never in front of the words.
+   It lives on the body's own background rather than in a pseudo element, so
+   nothing has to be stacked or raised to keep the page above it. */
+html {
+  background-color: #fbfdff;
+}
+
+body {
+  background-color: #fbfdff;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E"),
+    radial-gradient(46% 34% at 12% 6%, rgba(182, 255, 211, 0.7), rgba(182, 255, 211, 0) 62%),
+    radial-gradient(40% 30% at 88% 12%, rgba(186, 176, 255, 0.42), rgba(186, 176, 255, 0) 64%),
+    radial-gradient(50% 38% at 76% 94%, rgba(182, 255, 211, 0.45), rgba(182, 255, 211, 0) 66%),
+    radial-gradient(44% 34% at 16% 90%, rgba(198, 226, 255, 0.5), rgba(198, 226, 255, 0) 66%),
+    linear-gradient(180deg, #ffffff 0%, #fbfdff 42%, #f6fffa 100%);
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-size: 140px 140px, auto, auto, auto, auto, auto;
+  background-attachment: fixed;
+}
+
+/* ---------------------------------------------------------------
+   The material. Applied by name, so a component does not have to know
+   it is glass: it only has to be a surface.
+   --------------------------------------------------------------- */
 
 .liquid,
 .glass,
+.rim-surface,
+.credit-pill,
+.ws-bar,
+.reader__bar,
+.mp-bar,
+.mp-rail,
+.ws-rail,
+.ws-pages,
+.site-bar,
+.dash__card,
+.confirm__card,
+.admin__card,
+.series,
+.pick,
+.thumb.is-active {
+  position: relative;
+  background-color: var(--lg-tint);
+  background-image:
+    linear-gradient(157deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.06) 38%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--lg-edge);
+  box-shadow:
+    inset 0 1px 0 var(--lg-inner),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 0 0 0.5px var(--lg-hair),
+    var(--lg-drop);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(175%);
+  backdrop-filter: blur(var(--lg-blur)) saturate(175%);
+}
+
+/* the catch-light: one diagonal stroke, gone before it reaches the middle */
+.liquid::before,
+.glass::before,
+.rim-surface::before,
+.credit-pill::before,
+.dash__card::before,
+.confirm__card::before,
+.admin__card::before,
+.series::before,
+.pick::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.28) 18%,
+    rgba(255, 255, 255, 0) 42%
+  );
+  opacity: 0.7;
+  mix-blend-mode: screen;
+}
+
+/* the children of a pane sit above its light */
+.liquid > *,
+.glass > *,
+.rim-surface > *,
+.credit-pill > *,
+.dash__card > *,
+.confirm__card > *,
+.admin__card > *,
+.series > *,
+.pick > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* cards that carry a lot of small text sit on a denser pane */
+.confirm__card,
+.admin__card,
+.dash__card,
+.series {
+  background-color: var(--lg-tint-strong);
+}
+
+/* toolbars are thinner: they are chrome, not content */
 .ws-bar,
 .reader__bar,
 .mp-bar,
 .site-bar,
-.rim-surface,
+.ws-pages,
+.mp-rail,
+.ws-rail,
 .credit-pill {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  background-color: #ffffff !important;
-  background-image: none !important;
-  border: 1px solid var(--wash-12) !important;
-  box-shadow:
-    0 1px 2px -1px rgba(23, 12, 121, 0.12),
-    0 18px 40px -34px rgba(23, 12, 121, 0.4) !important;
+  background-color: var(--lg-tint-quiet);
+  --lg-blur: 20px;
 }
 
-.glass--indigo,
-.glass--indigo .glass__face {
-  background-color: var(--indigo) !important;
-  background-image: none !important;
-  border-color: var(--indigo) !important;
-}
-
+/* the old prism machinery is gone; the pane carries its own light now */
 .glass__face,
 .glass__prism,
 .glass__rim,
-.liquid::after {
+.glass__defs {
   display: none !important;
 }
 
+.glass__content {
+  position: relative;
+  z-index: 2;
+}
+
+/* an indigo pane: the same material, tinted with the ink */
+.glass--indigo,
+.glass--indigo .glass__face {
+  background-color: rgba(23, 12, 121, 0.86) !important;
+  background-image: linear-gradient(157deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 55%);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* the mint stage is colour beneath the glass, not a surface of its own */
 .mint-stage {
-  background: var(--mint-tint) !important;
+  background: linear-gradient(160deg, var(--mint) 0%, #d8ffe9 55%, #eafff3 100%);
 }
 
 .mint-stage__field {
-  background: var(--mint-tint) !important;
+  background: transparent;
 }
 
 .mint-stage__circle,
 .mint-stage__bar,
 .mint-stage__stripe {
-  display: none !important;
+  opacity: 0.5;
+}
+
+/* browsers that cannot blur get a denser pane, never a transparent one */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid,
+  .glass,
+  .rim-surface,
+  .credit-pill,
+  .ws-bar,
+  .reader__bar,
+  .mp-bar,
+  .mp-rail,
+  .ws-rail,
+  .ws-pages,
+  .site-bar,
+  .dash__card,
+  .confirm__card,
+  .admin__card,
+  .series,
+  .pick {
+    background-color: rgba(255, 255, 255, 0.94);
+  }
+}
+
+/* a person who has asked for less transparency gets a solid page */
+@media (prefers-reduced-transparency: reduce) {
+  .liquid,
+  .glass,
+  .rim-surface,
+  .credit-pill,
+  .ws-bar,
+  .reader__bar,
+  .mp-bar,
+  .mp-rail,
+  .ws-rail,
+  .ws-pages,
+  .site-bar,
+  .dash__card,
+  .confirm__card,
+  .admin__card,
+  .series,
+  .pick {
+    background-color: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  body {
+    background-image: none;
+    background-color: #ffffff;
+  }
+}
+
+@media (forced-colors: active) {
+  .liquid,
+  .glass,
+  .rim-surface,
+  .credit-pill,
+  .ws-bar,
+  .reader__bar,
+  .mp-bar,
+  .mp-rail,
+  .ws-rail,
+  .ws-pages,
+  .site-bar,
+  .dash__card,
+  .confirm__card,
+  .admin__card,
+  .series,
+  .pick {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .liquid::before,
+  .glass::before,
+  .rim-surface::before,
+  .credit-pill::before,
+  .dash__card::before,
+  .confirm__card::before,
+  .admin__card::before,
+  .series::before,
+  .pick::before {
+    display: none;
+  }
 }

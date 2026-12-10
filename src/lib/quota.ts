@@ -12,7 +12,30 @@
  * so no service-account secret is needed and nobody gains more reach than the
  * account already has.
  */
-export const DAILY_CREDITS = Number(process.env.NEXT_PUBLIC_DAILY_CREDITS ?? 5) || 5;
+/**
+ * Five pages a day, and five is a ceiling rather than a default: whatever the
+ * environment says, no account is given more than five in a day, and the owner
+ * account is the only one without a count at all (settled from the token, in
+ * mark/route.ts, never from the browser).
+ */
+export const DAILY_CREDITS = Math.min(5, Number(process.env.NEXT_PUBLIC_DAILY_CREDITS ?? 5) || 5);
+
+/**
+ * If Firestore cannot be reached, marking still goes ahead rather than blocking
+ * a student, but the page is counted here instead, so an outage is not a way to
+ * get more than five. It is per server instance and best effort by nature - it
+ * is a floor under the real record, never a replacement for it.
+ */
+const FALLBACK = new Map<string, { day: string; used: number }>();
+
+function fallbackTake(uid: string): { ok: boolean; remaining: number } {
+  const day = new Date().toISOString().slice(0, 10);
+  const entry = FALLBACK.get(uid);
+  const used = entry && entry.day === day ? entry.used : 0;
+  if (used >= DAILY_CREDITS) return { ok: false, remaining: 0 };
+  FALLBACK.set(uid, { day, used: used + 1 });
+  return { ok: true, remaining: Math.max(0, DAILY_CREDITS - used - 1) };
+}
 
 type Doc = { remaining: number; resetAt: number; updateTime?: string; exists: boolean };
 
@@ -93,17 +116,24 @@ export async function charge(uid: string, token: string): Promise<Charge> {
   try {
     return await chargeOnce(uid, token);
   } catch {
-    // the record could not be reached: let the page be marked rather than fail
-    return { ok: true, remaining: "unlimited" };
+    // the record could not be reached: the page is still marked, but it is
+    // counted here so the day's five cannot be exceeded by an outage
+    const taken = fallbackTake(uid);
+    return taken.ok
+      ? { ok: true, remaining: taken.remaining }
+      : { ok: false, reason: "empty" };
   }
 }
 
 async function chargeOnce(uid: string, token: string): Promise<Charge> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const doc = await read(uid, token);
-    // if Firestore cannot be reached we let the page through rather than break
-    // marking, but we never let it through without a signed-in account
-    if (!doc) return { ok: true, remaining: "unlimited" };
+    // if the record cannot be read we count the page here instead: the day is
+    // still capped at five, it is simply counted in memory
+    if (!doc) {
+      const taken = fallbackTake(uid);
+      return taken.ok ? { ok: true, remaining: taken.remaining } : { ok: false, reason: "empty" };
+    }
     const fresh = Date.now() >= doc.resetAt;
     // never trust a number larger than the day's allowance, even if the record
     // was edited by hand: five is the ceiling whatever the document says

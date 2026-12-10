@@ -42,7 +42,7 @@ export function strokesToPng(strokes: Stroke[], width = 1024, height = 1448): st
     }
   }
 
-  return canvas.toDataURL("image/jpeg", 0.86);
+  return canvas.toDataURL("image/jpeg", 0.92);
 }
 
 /**
@@ -50,7 +50,7 @@ export function strokesToPng(strokes: Stroke[], width = 1024, height = 1448): st
  * student's writing on top. The base canvas comes from the PDF, so the marking
  * model sees the question and the answer together instead of ink on a blank sheet.
  */
-export function pageToPng(base: HTMLCanvasElement | null, strokes: Stroke[], width = 1240): string | null {
+export function pageToPng(base: HTMLCanvasElement | null, strokes: Stroke[], width = 1654): string | null {
   if (typeof document === "undefined") return null;
   const ratio = base && base.width > 0 ? base.height / base.width : 1.414;
   const height = Math.round(width * ratio);
@@ -96,5 +96,5 @@ export function pageToPng(base: HTMLCanvasElement | null, strokes: Stroke[], wid
   }
   // a JPEG keeps a full page under a megabyte, which every marking service
   // takes and which still reads as handwriting at this size
-  return canvas.toDataURL("image/jpeg", 0.84);
+  return canvas.toDataURL("image/jpeg", 0.92);
 }

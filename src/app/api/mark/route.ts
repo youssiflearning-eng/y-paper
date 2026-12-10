@@ -70,7 +70,7 @@ function instruction(input: Incoming): string {
     })
     .join("\n\n");
 
-  const scheme = (input.markScheme ?? "").trim().slice(0, 12_000);
+  const scheme = (input.markScheme ?? "").trim().slice(0, 16_000);
 
   return [
     "You are a Cambridge IGCSE examiner marking one handwritten page.",
@@ -91,6 +91,10 @@ function instruction(input: Incoming): string {
         ].join("\n")
       : "The official mark scheme could not be read for this paper, so use the standard examiner points for these questions and say plainly in the tip when a judgement is examiner-style rather than scheme wording.",
     "Mark each question against its mark scheme points. Award a point only for a statement that earns it; do not award for restating the question, for a crossed out answer, or for a blank.",
+    "Work like an examiner, in this order, for every question on the page: (1) read the printed question number and the mark allowance printed beside it; (2) find that question in the mark scheme and read the points it lists; (3) read what the student actually wrote, word by word, including crossings out; (4) award each scheme point only if the student's own words earn it, and write that point into \"points\" with awarded true or false; (5) count \"awarded\" from those points and never from an impression of the answer.",
+    "Be strict but not mean. A word that is misspelt but clear earns its point. A number with the right value and the wrong unit loses the unit's point only. An answer that is right in a different form the scheme allows earns full marks. An answer that is wrong, or contradicts the scheme, earns nothing for that point and the state is \"differs\" when the mistake is one of form or direction.",
+    "Illegible writing is not a wrong answer: mark what can be read, and say in \"why\" that a word could not be read. Never credit a student with a point they did not write, and never invent a question that is not printed on the page.",
+    "Before you reply, check every row once: awarded is not more than marks, state agrees with awarded, every lost mark has a \"costYou\" line, and the number of rows equals the number of questions printed on this page.",
     "Give one row for every question that has an answer space on this page, in the order it is printed, including a question the student left blank (state \"unmarked\", awarded 0). Put the mark allowance printed beside the question in \"marks\", and a few words of the printed question in \"question\".",
     'Set state to "full" when all marks are earned, "lost" when some are, "zero" when the answer is present but earns nothing, "differs" when the answer contradicts the mark scheme in a way that costs the mark (for example the wrong form or the wrong direction), and "unmarked" when there is no writing at all.',
     "Never invent writing the student did not do. If the image is unclear for a question, say so in the tip and use state \"lost\" with the marks you can defend.",
