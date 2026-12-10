@@ -78,7 +78,14 @@ async function read(uid: string, token: string): Promise<Doc | null> {
   };
 }
 
-async function write(uid: string, token: string, remaining: number, resetAt: number, updateTime?: string): Promise<boolean> {
+async function write(
+  uid: string,
+  token: string,
+  remaining: number,
+  resetAt: number,
+  updateTime?: string,
+  create = false,
+): Promise<boolean> {
   const name = `projects/${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? ""}/databases/(default)/documents/users/${uid}`;
   const entry = {
     update: {
@@ -95,7 +102,7 @@ async function write(uid: string, token: string, remaining: number, resetAt: num
       },
     },
     updateMask: { fieldPaths: ["credits.remaining", "credits.resetAt"] },
-    ...(updateTime ? { currentDocument: { updateTime } } : {}),
+    ...(create ? { currentDocument: { exists: false } } : updateTime ? { currentDocument: { updateTime } } : {}),
   };
   const res = await fetch(
     `https://firestore.googleapis.com/v1/projects/${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? ""}/databases/(default)/documents:commit`,
@@ -140,7 +147,7 @@ async function chargeOnce(uid: string, token: string): Promise<Charge> {
     const left = fresh ? DAILY_CREDITS : Math.min(doc.remaining, DAILY_CREDITS);
     if (left <= 0) return { ok: false, reason: "empty" };
     const resetAt = fresh ? midnightAfter() : doc.resetAt;
-    const written = await write(uid, token, left - 1, resetAt, doc.updateTime);
+    const written = await write(uid, token, left - 1, resetAt, doc.updateTime, !doc.exists);
     if (written) return { ok: true, remaining: left - 1 };
     if (!doc.updateTime) return { ok: false, reason: "error" };
   }
