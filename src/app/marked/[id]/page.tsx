@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { RequireUser, Splash } from "@/components/AppShell";
 import { InkCanvas } from "@/components/InkCanvas";
@@ -16,6 +16,8 @@ import { useStore } from "@/lib/store";
 function MarkedInner() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const search = useSearchParams();
+  const counted = search.get("counted");
   const { creditsLeft, unlimited, marked, ink, setContinue } = useStore();
   const rawId = decodeURIComponent(String(params.id));
   const page = Number(rawId.split("-").pop());
@@ -113,6 +115,8 @@ function MarkedInner() {
         <span className="ws-bar__meta only-desktop">
           Page {page} of {paper.pages} · marked {markedAt}
         </span>
+        {counted === "owner" && <span className="mark-note">Owner account · no credit taken</span>}
+        {counted === "unverified" && <span className="mark-note">Not counted · this browser could not be verified</span>}
         <div className="ws-bar__right">
           <span key={creditsLeft} className="credit-pill rim-surface" style={{ borderRadius: 999 }}>
             <span className="dots dots--sm" aria-hidden>

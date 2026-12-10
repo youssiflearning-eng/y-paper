@@ -16,6 +16,13 @@ export const OWNER_EMAILS: string[] = (process.env.NEXT_PUBLIC_OWNER_EMAILS || B
 
 export const OWNER_EMAIL = OWNER_EMAILS[0] ?? "";
 
+/**
+ * The owner is unlimited by default. Setting NEXT_PUBLIC_OWNER_PAYS=true makes
+ * the owner account spend credits like every other account, for testing or for
+ * a stricter site: it changes nothing else about who may open /admin.
+ */
+export const OWNER_PAYS = (process.env.NEXT_PUBLIC_OWNER_PAYS ?? "").toLowerCase() === "true";
+
 /** True only for an address on the list. Never trusts anything else. */
 export function isOwnerEmail(email: string | null | undefined): boolean {
   if (!email) return false;

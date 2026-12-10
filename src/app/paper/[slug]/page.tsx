@@ -325,6 +325,7 @@ function WorkspaceInner() {
         error?: string;
         message?: string;
         credits?: number | "unlimited";
+        counted?: "owner" | "charged" | "unverified";
         attempts?: string[];
       };
 
@@ -355,7 +356,13 @@ function WorkspaceInner() {
 
       // the server already took the credit for this page; the number it sends
       // back is the truth, so the pill never drifts from the record
-      if (typeof payload.credits === "number") applyCredits(payload.credits);
+      if (typeof payload.credits === "number") {
+        applyCredits(payload.credits);
+      } else if (payload.counted === "charged") {
+        // the server took the credit but could not tell us the new number: show
+        // the drop here so a spent page is never invisible in the pill
+        applyCredits(Math.max(0, creditsLeft - 1));
+      }
 
       setProgress(1);
       const record: MarkedRecord = {
@@ -369,7 +376,7 @@ function WorkspaceInner() {
       saveInk(paper.id, page, strokes);
       // let the bar reach the end and say so, then open the corrections on its own
       await new Promise((done) => setTimeout(done, 560));
-      router.push(`/marked/${record.id}`);
+      router.push(`/marked/${record.id}?counted=${payload.counted ?? ""}`);
     } catch {
       setProgress(0);
       setFailure({

@@ -150,6 +150,29 @@ async function verifySignature(token: string): Promise<Identity | null> {
   return { uid: claims.sub, email, owner: claims.email_verified !== false && isOwnerEmail(email) };
 }
 
+/**
+ * What a token says about itself, with no signature check.
+ *
+ * This is never used to grant anything: an unverified token can claim any
+ * address, so it never earns the owner flag. It is used only so that a genuine
+ * signed-in browser can still have its own credit counted when our two checks
+ * cannot run - the credit is written against the uid the token names, with the
+ * token itself, so Firestore's own rules still decide whether the write is
+ * allowed. The worst an invented token can do is try to spend someone else's
+ * credit, and Firestore refuses that because the token will not authenticate.
+ */
+function claimsOf(token: string): Identity | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const claims = JSON.parse(b64(parts[1]).toString("utf8")) as { sub?: string; email?: string };
+    if (!claims.sub) return null;
+    return { uid: claims.sub, email: (claims.email ?? "").trim().toLowerCase(), owner: false };
+  } catch {
+    return null;
+  }
+}
+
 /** Verified identity, or a reason why not. Never throws. */
 export async function resolveIdentity(request: Request): Promise<Resolved> {
   const token = bearer(request);
@@ -164,6 +187,11 @@ export async function resolveIdentity(request: Request): Promise<Resolved> {
 
   const looked = await lookup(token);
   if (looked) return { identity: looked, reason: "lookup" };
+
+  // last: the uid the token names, unverified and without the owner flag, so a
+  // page is still counted for the person who signed in to mark it
+  const claimed = claimsOf(token);
+  if (claimed) return { identity: claimed, reason: "unverified_claims" };
 
   return { identity: null, reason: "unreadable_token" };
 }

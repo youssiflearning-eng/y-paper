@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { bearer, resolveIdentity } from "@/lib/serverIdentity";
 import { charge, refund } from "@/lib/quota";
+import { OWNER_PAYS } from "@/lib/owner";
 import {
   BUDGET_MS,
   COOLED,
@@ -252,7 +253,10 @@ export async function POST(request: Request) {
   let charged = false;
   let left: number | "unlimited" | null = null;
 
-  if (who && !who.owner && token) {
+  // the owner is unlimited unless the site has been told otherwise
+  const mustPay = Boolean(who) && (!who?.owner || OWNER_PAYS);
+
+  if (who && mustPay && token) {
     const spend = await charge(who.uid, token);
     if (!spend.ok) {
       const empty = spend.reason === "empty";
